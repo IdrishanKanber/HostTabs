@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "termdeck"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "Desktop manager for SSH, Telnet and serial connections to network devices."
+dependencies = [
+    "PySide6>=6.6",
+    "pyte>=0.8.2",
+    "paramiko>=3.4",
+    "pyserial>=3.5",
+    "cryptography>=44",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-qt>=4.4", "ruff>=0.6", "mypy>=1.11", "pyinstaller>=6"]
+
+[project.scripts]
+termdeck = "termdeck.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.format]
+exclude = ["docs/**/*.md"]
+
+[tool.mypy]
+files = ["src/termdeck/domain", "src/termdeck/application"]
+strict = true
+python_version = "3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+qt_api = "pyside6"
