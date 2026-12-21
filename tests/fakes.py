@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable
 
 from termdeck.domain.errors import (
@@ -131,6 +132,7 @@ class FakeTransport:
             return item
         if self.close_when_done:
             raise TransportClosed("closed")
+        time.sleep(min(timeout, 0.01))
         return b""
 
     def write(self, data: bytes) -> None:
