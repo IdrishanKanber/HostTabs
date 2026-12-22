@@ -222,3 +222,31 @@ class FakeEmulator:
 
     def reset_scroll(self) -> None:
         self.scrolled = 0
+
+
+class FakeFile(FakeVault):
+    """One encrypted file: connections, secrets and host keys behind one password."""
+
+    def __init__(self, master: str | None = None) -> None:
+        super().__init__(master)
+        self.library = Library()
+        self.hosts = FakeHostKeyStore()
+
+    def load(self) -> Library:
+        self._check()
+        return self.library
+
+    def save(self, library: Library) -> None:
+        self._check()
+        self.library = library
+        ids = {c.id for c in library.connections}
+        self.data = {id: secrets for id, secrets in self.data.items() if id in ids}
+
+    def lookup(self, host: str, port: int) -> HostKey | None:
+        return self.hosts.lookup(host, port)
+
+    def remember(self, host: str, port: int, key: HostKey) -> None:
+        self.hosts.remember(host, port, key)
+
+    def forget(self, host: str, port: int) -> None:
+        self.hosts.forget(host, port)
