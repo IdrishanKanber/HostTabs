@@ -10,7 +10,7 @@ description = "Desktop manager for SSH, Telnet and serial connections to network
 dependencies = [
     "PySide6>=6.6",
     "pyte>=0.8.2",
-    "paramiko>=3.4",
+    "paramiko>=3.4,<5",
     "pyserial>=3.5",
     "cryptography>=44",
 ]
