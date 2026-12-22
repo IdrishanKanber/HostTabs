@@ -10,8 +10,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="termdeck")
     parser.add_argument("--version", action="version", version=version, help="Sürümü göster")
     parser.parse_args(argv)
-    print(f"{version} - arayüz henüz hazır değil")
-    return 0
+    from termdeck.app import run
+
+    return run()
 
 
 if __name__ == "__main__":
