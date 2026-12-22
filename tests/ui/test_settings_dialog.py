@@ -4,7 +4,6 @@ from typing import TypeVar
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -113,7 +112,7 @@ def test_change_every_value(qtbot: QtBot, change_master: ChangeMaster) -> None:
     original = Settings()
     dialog = open_dialog(qtbot, change_master, original)
     child(dialog, QCheckBox, "default_font").setChecked(False)
-    child(dialog, QFontComboBox, "font_family").setCurrentFont(QFont(FONT))
+    child(dialog, QFontComboBox, "font_family").setEditText(FONT)
     child(dialog, QSpinBox, "font_size").setValue(14)
     child(dialog, QSpinBox, "auto_lock").setValue(0)
     child(dialog, QSpinBox, "scrollback").setValue(1234)

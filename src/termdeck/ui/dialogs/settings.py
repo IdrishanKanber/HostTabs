@@ -57,6 +57,8 @@ class SettingsDialog(QDialog):
         self._family.setFontFilters(QFontComboBox.FontFilter.MonospacedFonts)
         if settings.font_family:
             self._family.setCurrentFont(QFont(settings.font_family))
+            # Qt silently picks another font if this one is not in the list.
+            self._family.setEditText(settings.font_family)
         self._default.toggled.connect(self._family.setDisabled)
         self._default.setChecked(not settings.font_family)
         form.addRow(self._default)
