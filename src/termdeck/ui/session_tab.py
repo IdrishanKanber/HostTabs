@@ -110,6 +110,10 @@ class SessionTab(QWidget):
         self._reconnect = QPushButton("Yeniden bağlan")
         self._reconnect.setObjectName("reconnect")
         self._reconnect.clicked.connect(self.start)
+        # Keep the height of the bar, so that the terminal never changes its size.
+        policy = self._reconnect.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self._reconnect.setSizePolicy(policy)
         bar.addWidget(self._info, 1)
         bar.addWidget(self._reconnect)
         layout.addLayout(bar)

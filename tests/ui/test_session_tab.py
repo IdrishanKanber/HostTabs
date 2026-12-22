@@ -401,6 +401,17 @@ def test_resize_while_connecting_is_sent_later(started: Bench, state: SessionSta
     started.wait(lambda: started.session.sent == [size])
 
 
+def test_reconnect_button_does_not_move_the_terminal(started: Bench) -> None:
+    # Otherwise the device would get a new size at every reconnect.
+    started.state(S.CONNECTED)
+    started.qtbot.wait(50)
+    before = started.terminal.geometry()
+    started.state(S.CLOSED)
+    assert not started.reconnect.isHidden()
+    started.qtbot.wait(50)
+    assert started.terminal.geometry() == before
+
+
 # --- settings ---
 
 
