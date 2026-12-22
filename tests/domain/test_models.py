@@ -5,6 +5,7 @@ import dataclasses
 import hashlib
 
 import pytest
+
 from termdeck.domain.models import (
     Connection,
     HostKey,

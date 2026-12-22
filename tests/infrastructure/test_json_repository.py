@@ -3,10 +3,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from termdeck.infrastructure.json_repository import JsonConnectionRepository, JsonSettingsRepository
 
 from termdeck.domain.errors import StorageError
 from termdeck.domain.models import Connection, Library, Protocol, Settings
+from termdeck.infrastructure.json_repository import JsonConnectionRepository, JsonSettingsRepository
 
 LIB = Library(
     connections=(

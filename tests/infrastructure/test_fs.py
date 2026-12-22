@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 import pytest
+
 from termdeck.infrastructure.fs import atomic_write_bytes, data_dir, ensure_dir
 
 HOME = Path("/home/u")

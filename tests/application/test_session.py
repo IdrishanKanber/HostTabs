@@ -6,7 +6,6 @@ import time
 from collections.abc import Callable
 
 from termdeck.application.session import Session
-
 from termdeck.domain.errors import TransportError
 from termdeck.domain.models import (
     Connection,

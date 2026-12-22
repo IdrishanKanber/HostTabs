@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 import pytest
-from termdeck.infrastructure.encrypted_vault import EncryptedFileVault
 
 from termdeck.domain.errors import (
     StorageError,
@@ -14,6 +13,7 @@ from termdeck.domain.errors import (
     WrongMasterPassword,
 )
 from termdeck.domain.models import Secrets
+from termdeck.infrastructure.encrypted_vault import EncryptedFileVault
 
 MASTER = "Ana-Parola-ğüşİ"
 S1 = Secrets(password="Sw1tch-şifre", enable_secret="En@ble-ı")

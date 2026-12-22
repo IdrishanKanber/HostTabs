@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import pytest
-from termdeck.application.autologin import AutoLogin, LoginState
 
+from termdeck.application.autologin import AutoLogin, LoginState
 from termdeck.domain.models import LoginProfile, Secrets
 from tests.fakes import FakeClock
 

@@ -7,6 +7,8 @@ import pytest
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+
+from termdeck.domain.errors import VaultCorrupted, WrongMasterPassword
 from termdeck.infrastructure.vault_crypto import (
     KdfParams,
     aad,
@@ -15,8 +17,6 @@ from termdeck.infrastructure.vault_crypto import (
     open_sealed,
     seal,
 )
-
-from termdeck.domain.errors import VaultCorrupted, WrongMasterPassword
 
 FAST = {"iterations": 1, "memory_kib": 8, "lanes": 1}
 PW = "Ana-Parola-ğüşİ"

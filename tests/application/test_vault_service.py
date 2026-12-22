@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import pytest
-from termdeck.application.vault_service import VaultService
 
+from termdeck.application.vault_service import VaultService
 from termdeck.domain.errors import WrongMasterPassword
 from tests.fakes import FakeClock, FakeVault
 

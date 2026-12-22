@@ -4,9 +4,9 @@ from pathlib import Path
 
 import paramiko
 import pytest
-from termdeck.infrastructure.known_hosts import KnownHostsStore
 
 from termdeck.domain.models import HostKey
+from termdeck.infrastructure.known_hosts import KnownHostsStore
 
 
 def _key() -> HostKey:

@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 
 import pytest
+
 from termdeck.domain.errors import ValidationError
 from termdeck.domain.models import Connection, LoginProfile, Protocol, SerialSettings
 from termdeck.domain.validation import effective_port, validate_connection

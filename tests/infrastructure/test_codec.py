@@ -3,12 +3,6 @@ from __future__ import annotations
 import json
 
 import pytest
-from termdeck.infrastructure.codec import (
-    library_from_json,
-    library_to_json,
-    settings_from_json,
-    settings_to_json,
-)
 
 from termdeck.domain.errors import StorageError
 from termdeck.domain.models import (
@@ -18,6 +12,12 @@ from termdeck.domain.models import (
     Protocol,
     SerialSettings,
     Settings,
+)
+from termdeck.infrastructure.codec import (
+    library_from_json,
+    library_to_json,
+    settings_from_json,
+    settings_to_json,
 )
 
 FULL = Library(

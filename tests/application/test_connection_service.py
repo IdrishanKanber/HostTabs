@@ -3,8 +3,8 @@ from __future__ import annotations
 import dataclasses
 
 import pytest
-from termdeck.application.connection_service import ConnectionService
 
+from termdeck.application.connection_service import ConnectionService
 from termdeck.domain.errors import ValidationError, VaultLocked
 from termdeck.domain.models import Connection, Library, Protocol, Secrets
 from tests.fakes import FakeRepository, FakeVault
