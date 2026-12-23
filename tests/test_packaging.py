@@ -9,18 +9,18 @@ from typing import Any
 
 import pytest
 
-import termdeck
+import hosttabs
 
 ROOT = Path(__file__).resolve().parent.parent
-SPEC = ROOT / "termdeck.spec"
+SPEC = ROOT / "hosttabs.spec"
 
 
 def test_version_is_the_same_everywhere() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert project["version"] == termdeck.__version__
+    assert project["version"] == hosttabs.__version__
 
 
-# --- termdeck.spec ---
+# --- hosttabs.spec ---
 
 
 class Step:
@@ -55,9 +55,9 @@ def run_spec(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str) -> 
 def test_spec(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str) -> None:
     steps = run_spec(monkeypatch, tmp_path, platform)
     [script] = steps["Analysis"].args[0]
-    assert (ROOT / script).samefile(ROOT / "src" / "termdeck" / "__main__.py")
+    assert (ROOT / script).samefile(ROOT / "src" / "hosttabs" / "__main__.py")
     exe = steps["EXE"].options
-    assert exe["name"] == "TermDeck"
+    assert exe["name"] == "HostTabs"
     assert exe["console"] is False  # no black window on Windows
     # UPX damages Qt libraries, and virus scanners do not like it.
     assert exe["upx"] is False
@@ -83,14 +83,14 @@ def test_mac_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         assert part in collect.args
     assert collect.options["upx"] is False
     assert collect in bundle.args
-    assert bundle.options["name"] == "TermDeck.app"
-    assert bundle.options["version"] == termdeck.__version__
-    assert bundle.options["bundle_identifier"] == "io.github.idrishankanber.termdeck"
+    assert bundle.options["name"] == "HostTabs.app"
+    assert bundle.options["version"] == hosttabs.__version__
+    assert bundle.options["bundle_identifier"] == "io.github.idrishankanber.hosttabs"
     # macOS shows this text when the program connects to a device for the first time.
     assert "yerel ağ" in bundle.options["info_plist"]["NSLocalNetworkUsageDescription"]
 
 
-# --- termdeck --self-test REPORT ---
+# --- hosttabs --self-test REPORT ---
 
 
 RUN = """
@@ -106,7 +106,7 @@ def self_test(tmp_path: Path, patch: str = "") -> tuple[subprocess.CompletedProc
     temporary = tmp_path / "tmp"
     temporary.mkdir()
     report = tmp_path / "rapor.txt"
-    code = "import sys\nfrom termdeck.__main__ import main\n" + patch
+    code = "import sys\nfrom hosttabs.__main__ import main\n" + patch
     folders = dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(temporary))
     result = subprocess.run(
         [sys.executable, "-X", "utf8", "-c", code + RUN] + ["--self-test", str(report)],
@@ -117,7 +117,7 @@ def self_test(tmp_path: Path, patch: str = "") -> tuple[subprocess.CompletedProc
         env={
             **os.environ,
             **folders,
-            "TERMDECK_HOME": str(tmp_path / "home"),
+            "HOSTTABS_HOME": str(tmp_path / "home"),
             "QT_QPA_PLATFORM": "offscreen",
         },
     )
@@ -130,7 +130,7 @@ def self_test(tmp_path: Path, patch: str = "") -> tuple[subprocess.CompletedProc
 def test_self_test(tmp_path: Path) -> None:
     result, report = self_test(tmp_path)
     assert result.returncode == 0, report
-    assert report.strip() == f"TermDeck {termdeck.__version__} OK"
+    assert report.strip() == f"HostTabs {hosttabs.__version__} OK"
 
 
 BROKEN = {
@@ -139,14 +139,14 @@ from PySide6.QtCore import QTranslator
 QTranslator.load = lambda *args: False
 """,
     "encryption": """
-from termdeck.infrastructure.encrypted_file import EncryptedFile
+from hosttabs.infrastructure.encrypted_file import EncryptedFile
 def broken(self, password):
     raise RuntimeError("no crypto")
 EncryptedFile.unlock = broken
 """,
     "content": """
-from termdeck.infrastructure.encrypted_file import EncryptedFile
-from termdeck.domain.models import Library
+from hosttabs.infrastructure.encrypted_file import EncryptedFile
+from hosttabs.domain.models import Library
 EncryptedFile.load = lambda self: Library()
 """,
     "serial": """
@@ -156,7 +156,7 @@ def broken(*args):
 serial.tools.list_ports.comports = broken
 """,
     "window": """
-from termdeck.ui.main_window import MainWindow
+from hosttabs.ui.main_window import MainWindow
 def broken(self):
     raise RuntimeError("no window")
 MainWindow.start = broken
@@ -177,7 +177,7 @@ def test_self_test_finds_problems(tmp_path: Path, part: str) -> None:
 
 def test_self_test_is_not_offered_to_users() -> None:
     result = subprocess.run(
-        [sys.executable, "-X", "utf8", "-m", "termdeck", "--help"],
+        [sys.executable, "-X", "utf8", "-m", "hosttabs", "--help"],
         capture_output=True,
         text=True,
         encoding="utf-8",

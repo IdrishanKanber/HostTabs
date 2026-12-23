@@ -5,7 +5,7 @@ import sys
 import pytest
 from PySide6.QtCore import Qt
 
-from termdeck.ui.keymap import key_to_bytes
+from hosttabs.ui.keymap import key_to_bytes
 
 K = Qt.Key
 M = Qt.KeyboardModifier

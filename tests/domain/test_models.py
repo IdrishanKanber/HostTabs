@@ -6,7 +6,7 @@ import hashlib
 
 import pytest
 
-from termdeck.domain.models import (
+from hosttabs.domain.models import (
     Connection,
     HostKey,
     Library,

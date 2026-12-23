@@ -4,9 +4,9 @@ import random
 
 import pytest
 
-from termdeck.application.ports import TerminalEmulator
-from termdeck.domain.screen import Cell, ScreenSnapshot
-from termdeck.infrastructure.terminal.pyte_emulator import PyteEmulator
+from hosttabs.application.ports import TerminalEmulator
+from hosttabs.domain.screen import Cell, ScreenSnapshot
+from hosttabs.infrastructure.terminal.pyte_emulator import PyteEmulator
 
 
 def shown(data: bytes, cols: int = 20, rows: int = 5) -> ScreenSnapshot:

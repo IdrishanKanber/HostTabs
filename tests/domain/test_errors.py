@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from termdeck.domain import errors as e
+from hosttabs.domain import errors as e
 
 
 @pytest.mark.parametrize(
@@ -19,9 +19,9 @@ from termdeck.domain import errors as e
         e.HostKeyChanged,
     ],
 )
-def test_all_errors_are_termdeck_errors(cls: type) -> None:
-    assert issubclass(cls, e.TermDeckError)
-    assert issubclass(e.TermDeckError, Exception)
+def test_all_errors_are_hosttabs_errors(cls: type) -> None:
+    assert issubclass(cls, e.HostTabsError)
+    assert issubclass(e.HostTabsError, Exception)
 
 
 @pytest.mark.parametrize("cls", [e.TransportClosed, e.HostKeyRejected, e.HostKeyChanged])

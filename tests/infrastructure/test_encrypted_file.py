@@ -7,17 +7,17 @@ from pathlib import Path
 
 import pytest
 
-import termdeck.infrastructure.encrypted_file as module
-from termdeck.application.connection_service import ConnectionService
-from termdeck.application.ports import ConnectionRepository, HostKeyStore, SecretVault
-from termdeck.domain.errors import (
+import hosttabs.infrastructure.encrypted_file as module
+from hosttabs.application.connection_service import ConnectionService
+from hosttabs.application.ports import ConnectionRepository, HostKeyStore, SecretVault
+from hosttabs.domain.errors import (
     StorageError,
     ValidationError,
     VaultCorrupted,
     VaultLocked,
     WrongMasterPassword,
 )
-from termdeck.domain.models import (
+from hosttabs.domain.models import (
     Connection,
     HostKey,
     Library,
@@ -26,8 +26,8 @@ from termdeck.domain.models import (
     Secrets,
     SerialSettings,
 )
-from termdeck.infrastructure.encrypted_file import EncryptedFile
-from termdeck.infrastructure.vault_crypto import KdfParams, derive_key, header_dict, seal
+from hosttabs.infrastructure.encrypted_file import EncryptedFile
+from hosttabs.infrastructure.vault_crypto import KdfParams, derive_key, header_dict, seal
 
 PASSWORD = "Dosya-Parolası-ğ"
 SW1 = Connection(
@@ -56,7 +56,7 @@ def make(path: Path) -> EncryptedFile:
 
 @pytest.fixture
 def path(tmp_path: Path) -> Path:
-    return tmp_path / "İşyeri.termdeck"
+    return tmp_path / "İşyeri.hosttabs"
 
 
 @pytest.fixture
@@ -247,9 +247,9 @@ def test_change_password_while_locked(file: EncryptedFile, path: Path) -> None:
 
 
 @pytest.mark.parametrize("data", [b"", b"hello", b"\xff\x00", b"{}", b"[1]"])
-def test_not_a_termdeck_file(path: Path, data: bytes) -> None:
+def test_not_a_hosttabs_file(path: Path, data: bytes) -> None:
     path.write_bytes(data)
-    with pytest.raises(VaultCorrupted, match="Bu bir TermDeck dosyası değil veya dosya bozuk"):
+    with pytest.raises(VaultCorrupted, match="Bu bir HostTabs dosyası değil veya dosya bozuk"):
         make(path).unlock(PASSWORD)
     assert path.read_bytes() == data
 
@@ -301,7 +301,7 @@ def test_damaged_json(path: Path, plaintext: bytes) -> None:
 
 def test_file_of_a_newer_version(path: Path) -> None:
     write_plaintext(path, json.dumps({**GOOD, "schema_version": 2}).encode())
-    with pytest.raises(StorageError, match="daha yeni bir TermDeck sürümü"):
+    with pytest.raises(StorageError, match="daha yeni bir HostTabs sürümü"):
         make(path).unlock(PASSWORD)
 
 

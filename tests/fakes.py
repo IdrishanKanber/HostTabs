@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Iterable
 
-from termdeck.domain.errors import (
+from hosttabs.domain.errors import (
     StorageError,
     TransportClosed,
     TransportError,
@@ -13,8 +13,8 @@ from termdeck.domain.errors import (
     VaultLocked,
     WrongMasterPassword,
 )
-from termdeck.domain.models import Connection, HostKey, Library, Secrets, Settings
-from termdeck.domain.screen import Cell, ScreenSnapshot
+from hosttabs.domain.models import Connection, HostKey, Library, Secrets, Settings
+from hosttabs.domain.screen import Cell, ScreenSnapshot
 
 
 class FakeRepository:

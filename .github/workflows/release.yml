@@ -15,18 +15,18 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            program: dist/TermDeck.exe
-            file: TermDeck-windows-x64.exe
+            program: dist/HostTabs.exe
+            file: HostTabs-windows-x64.exe
           - os: macos-latest
-            program: dist/TermDeck.app/Contents/MacOS/TermDeck
-            file: TermDeck-macos-arm64.zip
+            program: dist/HostTabs.app/Contents/MacOS/HostTabs
+            file: HostTabs-macos-arm64.zip
           - os: macos-15-intel
-            program: dist/TermDeck.app/Contents/MacOS/TermDeck
-            file: TermDeck-macos-x64.zip
+            program: dist/HostTabs.app/Contents/MacOS/HostTabs
+            file: HostTabs-macos-x64.zip
           # The oldest system we can build on: the program does not run on older ones.
           - os: ubuntu-22.04
-            program: dist/TermDeck
-            file: TermDeck-linux-x64.tar.gz
+            program: dist/HostTabs
+            file: HostTabs-linux-x64.tar.gz
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -54,7 +54,7 @@ jobs:
 
       - name: Tag and version must match
         if: github.ref_type == 'tag'
-        run: test "TermDeck ${GITHUB_REF_NAME#v}" = "$(python -m termdeck --version | tr -d '\r')"
+        run: test "HostTabs ${GITHUB_REF_NAME#v}" = "$(python -m hosttabs --version | tr -d '\r')"
 
       - name: Tests
         env:
@@ -62,7 +62,7 @@ jobs:
         run: pytest -q
 
       - name: Build
-        run: pyinstaller --noconfirm termdeck.spec
+        run: pyinstaller --noconfirm hosttabs.spec
 
       - name: Start the packaged program
         timeout-minutes: 5
@@ -77,9 +77,9 @@ jobs:
         run: |
           mkdir release
           case "$RUNNER_OS" in
-            Windows) cp dist/TermDeck.exe "release/${{ matrix.file }}" ;;
-            macOS) ditto -c -k --keepParent dist/TermDeck.app "release/${{ matrix.file }}" ;;
-            Linux) tar -czf "release/${{ matrix.file }}" -C dist TermDeck ;;
+            Windows) cp dist/HostTabs.exe "release/${{ matrix.file }}" ;;
+            macOS) ditto -c -k --keepParent dist/HostTabs.app "release/${{ matrix.file }}" ;;
+            Linux) tar -czf "release/${{ matrix.file }}" -C dist HostTabs ;;
           esac
 
       - uses: actions/upload-artifact@v7
@@ -105,4 +105,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY"
-          --verify-tag --title "TermDeck $GITHUB_REF_NAME" --generate-notes
+          --verify-tag --title "HostTabs $GITHUB_REF_NAME" --generate-notes

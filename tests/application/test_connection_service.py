@@ -4,9 +4,9 @@ import dataclasses
 
 import pytest
 
-from termdeck.application.connection_service import ConnectionService
-from termdeck.domain.errors import ValidationError, VaultLocked
-from termdeck.domain.models import Connection, Library, Protocol, Secrets
+from hosttabs.application.connection_service import ConnectionService
+from hosttabs.domain.errors import ValidationError, VaultLocked
+from hosttabs.domain.models import Connection, Library, Protocol, Secrets
 from tests.fakes import FakeRepository, FakeVault
 
 SW1 = Connection(id="c1", name="SW1", protocol=Protocol.SSH, host="10.0.0.1", group="A/DC1")

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from termdeck.application.connection_service import ConnectionService
-from termdeck.application.group_service import GroupService
-from termdeck.domain.errors import ValidationError
-from termdeck.domain.models import Connection, Library, Protocol
+from hosttabs.application.connection_service import ConnectionService
+from hosttabs.application.group_service import GroupService
+from hosttabs.domain.errors import ValidationError
+from hosttabs.domain.models import Connection, Library, Protocol
 from tests.fakes import FakeRepository, FakeVault
 
 

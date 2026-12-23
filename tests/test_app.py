@@ -20,14 +20,14 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QLineEdit, QPushButton
 from pytestqt.qtbot import QtBot
 
-import termdeck.app as app
-from termdeck.domain.models import HostKey
-from termdeck.infrastructure.encrypted_file import EncryptedFile
-from termdeck.ui.connection_tree import ConnectionTree
-from termdeck.ui.dialogs.connection_edit import ConnectionEditDialog
-from termdeck.ui.dialogs.unlock import UnlockDialog
-from termdeck.ui.tabs import SessionTabs
-from termdeck.ui.terminal_widget import TerminalWidget
+import hosttabs.app as app
+from hosttabs.domain.models import HostKey
+from hosttabs.infrastructure.encrypted_file import EncryptedFile
+from hosttabs.ui.connection_tree import ConnectionTree
+from hosttabs.ui.dialogs.connection_edit import ConnectionEditDialog
+from hosttabs.ui.dialogs.unlock import UnlockDialog
+from hosttabs.ui.tabs import SessionTabs
+from hosttabs.ui.terminal_widget import TerminalWidget
 from tests.ssh_server import HOST, PASSWORD, SshTestServer, ed25519_pem, load_ed25519
 
 MASTER = "Ana-Parola-ş1"
@@ -110,7 +110,7 @@ def test_whole_program(
         return True
 
     home = tmp_path / "veri" / "klasör"
-    path = tmp_path / "belgeler" / "Cihazlar.termdeck"
+    path = tmp_path / "belgeler" / "Cihazlar.hosttabs"
     path.parent.mkdir()
     monkeypatch.setattr(app, "ask_unknown_host_key", ask)
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(path), ""))
@@ -149,7 +149,7 @@ def test_whole_program(
     program.window.close()
 
     files = plain_files(home)
-    assert files.keys() == {"termdeck.log", "window.ini"}
+    assert files.keys() == {"hosttabs.log", "window.ini"}
     for name, data in {**files, path.name: path.read_bytes()}.items():
         assert_hidden(data, name)
     assert_hidden(caplog.text.encode(), "log")
@@ -165,7 +165,7 @@ def test_host_key_is_kept_in_the_file(
     qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     asked: list[int] = []
-    path = tmp_path / "a.termdeck"
+    path = tmp_path / "a.hosttabs"
 
     def ask(parent: object, host: str, port: int, key: HostKey) -> bool:
         asked.append(port)
@@ -199,10 +199,10 @@ def test_host_key_is_kept_in_the_file(
 @pytest.mark.parametrize(
     "name",
     [
-        "termdeck.application.vault_service",
-        "termdeck.infrastructure.encrypted_vault",
-        "termdeck.infrastructure.known_hosts",
-        "termdeck.infrastructure.json_repository.JsonConnectionRepository",
+        "hosttabs.application.vault_service",
+        "hosttabs.infrastructure.encrypted_vault",
+        "hosttabs.infrastructure.known_hosts",
+        "hosttabs.infrastructure.json_repository.JsonConnectionRepository",
     ],
 )
 def test_old_storage_is_gone(name: str) -> None:
@@ -219,7 +219,7 @@ PROLOGUE = """
 import sys
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QMessageBox
-from termdeck.__main__ import main
+from hosttabs.__main__ import main
 qt = QApplication([])
 seen = []
 def step():
@@ -229,7 +229,7 @@ def step():
         modal.reject()
         return
     for window in QApplication.topLevelWidgets():
-        if window.isVisible() and window.windowTitle() == "TermDeck":
+        if window.isVisible() and window.windowTitle() == "HostTabs":
             seen.append("window")
             window.close()
 timer = QTimer()
@@ -245,7 +245,7 @@ def run_program(home: Path, code: str) -> subprocess.CompletedProcess[str]:
         text=True,
         encoding="utf-8",
         timeout=60,
-        env={**os.environ, "TERMDECK_HOME": str(home), "QT_QPA_PLATFORM": "offscreen"},
+        env={**os.environ, "HOSTTABS_HOME": str(home), "QT_QPA_PLATFORM": "offscreen"},
     )
 
 
@@ -264,9 +264,18 @@ print(code, seen, box.buttons()[0].text().replace("&", ""))
     assert result.returncode == 0, result.stderr
     # Qt's own buttons are Turkish, too.
     assert result.stdout.strip() == "0 ['window'] Hayır"
-    log = (tmp_path / "termdeck.log").read_text(encoding="utf-8")
+    log = (tmp_path / "hosttabs.log").read_text(encoding="utf-8")
     assert "RuntimeError" in log  # nobody sees stderr of a desktop program
     assert "Sup3r-Secret" not in log
+
+
+def test_first_start_takes_over_the_old_settings(tmp_path: Path) -> None:
+    old = tmp_path / "termdeck"
+    old.mkdir()
+    (old / "settings.json").write_text("{}", encoding="utf-8")
+    result = run_program(tmp_path / "hosttabs", "print(main([]), seen)\n")
+    assert result.stdout.strip() == "0 ['window']", result.stderr
+    assert (tmp_path / "hosttabs" / "settings.json").is_file()
 
 
 def test_second_instance_is_refused(tmp_path: Path) -> None:
@@ -277,27 +286,27 @@ def test_second_instance_is_refused(tmp_path: Path) -> None:
 from pathlib import Path
 from PySide6.QtCore import QLockFile
 import os
-lock = QLockFile(str(Path(os.environ["TERMDECK_HOME"]) / "termdeck.lock"))
+lock = QLockFile(str(Path(os.environ["HOSTTABS_HOME"]) / "hosttabs.lock"))
 assert lock.tryLock(0)
 print(main([]), seen)
 """,
     )
-    assert result.stdout.strip() == "1 ['TermDeck zaten açık']", result.stderr
+    assert result.stdout.strip() == "1 ['HostTabs zaten açık']", result.stderr
 
 
 def test_unusable_data_folder(tmp_path: Path) -> None:
     home = tmp_path / "file"
     home.write_text("x")
     result = run_program(home, "print(main([]), len(seen), seen[0].splitlines()[0])\n")
-    assert result.stdout.strip() == "1 1 TermDeck başlatılamadı", result.stderr
+    assert result.stdout.strip() == "1 1 HostTabs başlatılamadı", result.stderr
 
 
 def test_version_does_not_need_qt() -> None:
     code = (
-        "import sys\nfrom termdeck.__main__ import main\n"
+        "import sys\nfrom hosttabs.__main__ import main\n"
         "try:\n    main(['--version'])\nexcept SystemExit:\n    print('PySide6' in sys.modules)\n"
     )
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=60
     )
-    assert result.stdout.split() == ["TermDeck", "0.1.0", "False"]
+    assert result.stdout.split() == ["HostTabs", "0.1.0", "False"]

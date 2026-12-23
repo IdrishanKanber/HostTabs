@@ -10,9 +10,9 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 
-from termdeck.domain.errors import HostKeyChanged
-from termdeck.domain.models import HostKey
-from termdeck.ui.dialogs.host_key import ask_unknown_host_key, show_host_key_changed
+from hosttabs.domain.errors import HostKeyChanged
+from hosttabs.domain.models import HostKey
+from hosttabs.ui.dialogs.host_key import ask_unknown_host_key, show_host_key_changed
 
 KEY = HostKey("ssh-ed25519", base64.b64encode(b"a public key").decode())
 CHANGED = HostKeyChanged("10.0.0.1", 2222, "SHA256:oldold", "SHA256:newnew")

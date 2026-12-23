@@ -6,7 +6,7 @@ from collections.abc import Callable
 import pytest
 from pytestqt.qtbot import QtBot
 
-from termdeck.ui.thread_bridge import MainThreadCaller
+from hosttabs.ui.thread_bridge import MainThreadCaller
 
 
 def in_worker(qtbot: QtBot, work: Callable[[], object]) -> object:

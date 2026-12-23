@@ -3,9 +3,9 @@ from __future__ import annotations
 import paramiko
 import pytest
 
-from termdeck.domain.errors import HostKeyChanged, HostKeyRejected
-from termdeck.domain.models import HostKey
-from termdeck.infrastructure.transports.ssh_hostkey import to_host_key, verify_host_key
+from hosttabs.domain.errors import HostKeyChanged, HostKeyRejected
+from hosttabs.domain.models import HostKey
+from hosttabs.infrastructure.transports.ssh_hostkey import to_host_key, verify_host_key
 from tests.fakes import FakeHostKeyStore
 from tests.ssh_server import ed25519_pem, load_ed25519
 

@@ -1,25 +1,25 @@
-# TermDeck
+# HostTabs
 
-TermDeck, ağ cihazlarına SSH, Telnet ve seri port üzerinden bağlanmanızı sağlar. Bağlantıları gruplara ayırabilir ve birden fazla oturumu sekmelerde yönetebilirsiniz.
+HostTabs, ağ cihazlarına SSH, Telnet ve seri port üzerinden bağlanmanızı sağlar. Bağlantıları gruplara ayırabilir ve birden fazla oturumu sekmelerde yönetebilirsiniz.
 
 ## İndirme
 
 [GitHub Releases](https://github.com/IdrishanKanber/TermDeck/releases) sayfasından işletim sisteminize uygun paketi indirin.
 
-- **Windows x64** — `TermDeck-windows-x64.exe` imzasızdır. Dosyanın kaynağına güveniyorsanız SmartScreen uyarısında “Ek bilgi” → “Yine de çalıştır” seçeneklerini kullanın.
-- **macOS 14 veya üzeri** — Apple Silicon (M serisi) için `TermDeck-macos-arm64.zip`, Intel işlemci için `TermDeck-macos-x64.zip` arşivini açın ve TermDeck’i Uygulamalar klasörüne taşıyın. İlk açılış engellenirse Sistem Ayarları → Gizlilik ve Güvenlik → “Yine de Aç” yolunu izleyin.
-- **Linux x64** — `TermDeck-linux-x64.tar.gz` için glibc 2.35 veya üzeri gerekir (örneğin Ubuntu 22.04). İndirdiğiniz klasörde şu komutları çalıştırın.
+- **Windows x64** — `HostTabs-windows-x64.exe` imzasızdır. Dosyanın kaynağına güveniyorsanız SmartScreen uyarısında “Ek bilgi” → “Yine de çalıştır” seçeneklerini kullanın.
+- **macOS 14 veya üzeri** — Apple Silicon (M serisi) için `HostTabs-macos-arm64.zip`, Intel işlemci için `HostTabs-macos-x64.zip` arşivini açın ve HostTabs’i Uygulamalar klasörüne taşıyın. İlk açılış engellenirse Sistem Ayarları → Gizlilik ve Güvenlik → “Yine de Aç” yolunu izleyin.
+- **Linux x64** — `HostTabs-linux-x64.tar.gz` için glibc 2.35 veya üzeri gerekir (örneğin Ubuntu 22.04). İndirdiğiniz klasörde şu komutları çalıştırın.
 
 ```bash
-tar -xzf TermDeck-linux-x64.tar.gz
-./TermDeck
+tar -xzf HostTabs-linux-x64.tar.gz
+./HostTabs
 ```
 
 Linux’ta seri port erişimi için `sudo usermod -aG dialout $USER` ile kullanıcıyı `dialout` grubuna ekleyin. Oturumu kapatıp yeniden açın.
 
 ## Dosyalar ve parola
 
-Bağlantılar, parolalar ve SSH sunucu anahtarları yalnızca şifreli `.termdeck` dosyalarında saklanır. Her dosyanın kendi parolası vardır. **Unutulan parola kurtarılamaz.** Parolanızı güvenli bir yerde saklayın ve dosyanızı yedekleyin. TermDeck dosya adlarını ve klasör yollarını düz metin olarak hatırlar.
+Bağlantılar, parolalar ve SSH sunucu anahtarları yalnızca şifreli `.hosttabs` dosyalarında saklanır. Her dosyanın kendi parolası vardır. **Unutulan parola kurtarılamaz.** Parolanızı güvenli bir yerde saklayın ve dosyanızı yedekleyin. Programın eski adı olan TermDeck ile oluşturulan `.termdeck` dosyaları da açılır. HostTabs dosya adlarını ve klasör yollarını düz metin olarak hatırlar.
 
 ## Geliştirme
 
@@ -29,14 +29,14 @@ Python 3.11 veya üzeriyle proje klasöründe sanal ortam oluşturun. Windows Po
 python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
-python -m termdeck
+python -m hosttabs
 pytest
-pyinstaller termdeck.spec
+pyinstaller hosttabs.spec
 ```
 
 ## Yeni sürüm
 
-`pyproject.toml`, `src/termdeck/__init__.py`, `tests/test_smoke.py` ve `tests/test_app.py` içindeki sürüm numarasını güncelleyin. Değişiklikleri commit edip GitHub’a gönderin. Ardından sürüme uygun etiketi oluşturup gönderin. Örneğin 0.1.0 için aşağıdaki komutları kullanın.
+`pyproject.toml`, `src/hosttabs/__init__.py`, `tests/test_smoke.py` ve `tests/test_app.py` içindeki sürüm numarasını güncelleyin. Değişiklikleri commit edip GitHub’a gönderin. Ardından sürüme uygun etiketi oluşturup gönderin. Örneğin 0.1.0 için aşağıdaki komutları kullanın.
 
 ```bash
 git tag v0.1.0

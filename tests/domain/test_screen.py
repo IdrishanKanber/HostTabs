@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from termdeck.domain.screen import Cell, ScreenSnapshot
+from hosttabs.domain.screen import Cell, ScreenSnapshot
 
 
 def test_default_cell() -> None:

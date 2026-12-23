@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "termdeck"
+name = "hosttabs"
 version = "0.1.0"
 requires-python = ">=3.11"
 description = "Desktop manager for SSH, Telnet and serial connections to network devices."
@@ -19,7 +19,7 @@ dependencies = [
 dev = ["pytest>=8", "pytest-qt>=4.4", "ruff>=0.6", "mypy>=1.11", "pyinstaller>=6"]
 
 [project.scripts]
-termdeck = "termdeck.__main__:main"
+hosttabs = "hosttabs.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -32,13 +32,13 @@ target-version = "py311"
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["termdeck", "tests"]
+known-first-party = ["hosttabs", "tests"]
 
 [tool.ruff.format]
 exclude = ["docs/**/*.md"]
 
 [tool.mypy]
-files = ["src/termdeck/domain", "src/termdeck/application"]
+files = ["src/hosttabs/domain", "src/hosttabs/application"]
 strict = true
 python_version = "3.11"
 

@@ -7,8 +7,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QLineEdit, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
-from termdeck.domain.models import LoginProfile
-from termdeck.ui.dialogs.login_fields import LoginFieldsWidget
+from hosttabs.domain.models import LoginProfile
+from hosttabs.ui.dialogs.login_fields import LoginFieldsWidget
 
 W = TypeVar("W", bound=QWidget)
 TEXTS = ("username_prompt", "password_prompt", "user_mode_prompt", "enable_command")

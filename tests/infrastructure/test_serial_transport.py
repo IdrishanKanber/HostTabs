@@ -11,10 +11,10 @@ import pytest
 import serial
 from serial.tools import list_ports
 
-from termdeck.application.ports import Transport
-from termdeck.domain.errors import TransportClosed, TransportError
-from termdeck.domain.models import SerialSettings
-from termdeck.infrastructure.transports.serial_port import SerialTransport, list_serial_ports
+from hosttabs.application.ports import Transport
+from hosttabs.domain.errors import TransportClosed, TransportError
+from hosttabs.domain.models import SerialSettings
+from hosttabs.infrastructure.transports.serial_port import SerialTransport, list_serial_ports
 
 LOOP = SerialSettings(device="loop://")
 
@@ -148,7 +148,7 @@ def test_open_errors(error: Exception) -> None:
 
 
 def test_missing_device() -> None:
-    device = "/dev/termdeck-no-such-port"
+    device = "/dev/hosttabs-no-such-port"
     with pytest.raises(TransportError) as info:
         SerialTransport(SerialSettings(device=device)).open(80, 24)
     assert str(info.value).startswith(f"Seri port açılamadı: {device} (")

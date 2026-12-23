@@ -20,11 +20,11 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
-import termdeck.ui.main_window as module
-from termdeck.application.ports import HostKeyStore
-from termdeck.application.workspace import OpenFile, Workspace
-from termdeck.domain.errors import HostKeyChanged, StorageError, TransportError
-from termdeck.domain.models import (
+import hosttabs.ui.main_window as module
+from hosttabs.application.ports import HostKeyStore
+from hosttabs.application.workspace import OpenFile, Workspace
+from hosttabs.domain.errors import HostKeyChanged, StorageError, TransportError
+from hosttabs.domain.models import (
     Connection,
     HostKey,
     Library,
@@ -34,15 +34,15 @@ from termdeck.domain.models import (
     SessionState,
     Settings,
 )
-from termdeck.ui.connection_tree import ConnectionTree
-from termdeck.ui.dialogs.change_password import ChangePasswordDialog
-from termdeck.ui.dialogs.connection_edit import ConnectionEditDialog
-from termdeck.ui.dialogs.settings import SettingsDialog
-from termdeck.ui.dialogs.unlock import UnlockDialog
-from termdeck.ui.main_window import MainWindow
-from termdeck.ui.session_tab import SessionTab
-from termdeck.ui.tabs import SessionTabs
-from termdeck.ui.terminal_widget import TerminalWidget
+from hosttabs.ui.connection_tree import ConnectionTree
+from hosttabs.ui.dialogs.change_password import ChangePasswordDialog
+from hosttabs.ui.dialogs.connection_edit import ConnectionEditDialog
+from hosttabs.ui.dialogs.settings import SettingsDialog
+from hosttabs.ui.dialogs.unlock import UnlockDialog
+from hosttabs.ui.main_window import MainWindow
+from hosttabs.ui.session_tab import SessionTab
+from hosttabs.ui.tabs import SessionTabs
+from hosttabs.ui.terminal_widget import TerminalWidget
 from tests.fakes import FakeClock, FakeEmulator, FakeFile, FakeSettingsRepository
 
 S = SessionState
@@ -123,7 +123,7 @@ class Bench:
         self.choose("")
 
     def existing(self, name: str, *connections: Connection) -> Path:
-        path = self.folder / f"{name}.termdeck"
+        path = self.folder / f"{name}.hosttabs"
         path.write_bytes(b"encrypted")
         self.disk[path] = FakeFile(PASSWORD)
         self.disk[path].library = Library(connections)
@@ -321,7 +321,7 @@ unlock = save(password=PASSWORD)
 def test_first_start_asks_nothing(empty: Bench) -> None:
     assert empty.workspace.files == ()
     assert empty.status == "Başlamak için yeni bir dosya oluşturun veya bir dosya açın"
-    assert empty.window.windowTitle() == "TermDeck"
+    assert empty.window.windowTitle() == "HostTabs"
 
 
 def test_toolbar(started: Bench) -> None:
@@ -364,14 +364,14 @@ def test_new_file(empty: Bench) -> None:
     empty.script(UnlockDialog, save(password="yeni-parola", repeat="yeni-parola"))
     empty.action("new_file").trigger()
     [file] = empty.workspace.files
-    assert file.path == empty.folder / "Müşteri.termdeck"
+    assert file.path == empty.folder / "Müşteri.hosttabs"
     assert file.is_unlocked()
     assert empty.disk[file.path].master == "yeni-parola"
     assert empty.status == "1 dosya · 0 oturum bağlı"
     assert empty.tree.selected_file() == str(file.path)  # ready for the first connection
 
 
-@pytest.mark.parametrize("name", ["İşyeri.termdeck", "İşyeri"])
+@pytest.mark.parametrize("name", ["İşyeri.hosttabs", "İşyeri"])
 def test_new_file_never_replaces_a_file(empty: Bench, name: str) -> None:
     empty.choose(empty.folder / name)
     empty.action("new_file").trigger()  # does not even ask for a password
@@ -387,7 +387,7 @@ def test_cancelled_file_dialog(empty: Bench, name: str) -> None:
 
 def test_cancelled_password(empty: Bench) -> None:
     empty.script(UnlockDialog, cancel, cancel)
-    empty.choose(empty.folder / "x.termdeck")
+    empty.choose(empty.folder / "x.hosttabs")
     empty.action("new_file").trigger()
     empty.choose(empty.work)
     empty.action("open_file").trigger()
@@ -406,6 +406,20 @@ def test_files_are_open_together(started: Bench) -> None:
         assert started.tree.selected_connection() == (str(path), id)
     assert started.connect("ssh", path=started.home).connection == MODEM
     assert started.connect("ssh").connection == SSH
+
+
+def test_files_with_the_old_suffix_can_be_chosen(
+    empty: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filters: list[str] = []
+
+    def choose(parent: object, title: str, folder: str, filter: str) -> tuple[str, str]:
+        filters.append(filter)
+        return "", ""
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", choose)
+    empty.action("open_file").trigger()
+    assert filters == ["HostTabs (*.hosttabs *.termdeck)"]
 
 
 def test_opening_an_open_file_only_selects_it(started: Bench) -> None:
@@ -625,7 +639,7 @@ def test_changed_host_key_is_forgotten_in_its_file(started: Bench) -> None:
     session = started.connect("ssh")
     session.last_error = HostKeyChanged("10.0.0.1", 22, "old", "new")
     started.monkeypatch.setattr(
-        "termdeck.ui.session_tab.show_host_key_changed", lambda parent, error: True
+        "hosttabs.ui.session_tab.show_host_key_changed", lambda parent, error: True
     )
     started.set_state(S.FAILED)
     assert started.disk[started.work].lookup("10.0.0.1", 22) is None

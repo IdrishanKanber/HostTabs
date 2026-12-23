@@ -7,17 +7,17 @@ from pathlib import Path
 
 import pytest
 
-SRC = Path(__file__).resolve().parent.parent / "src" / "termdeck"
+SRC = Path(__file__).resolve().parent.parent / "src" / "hosttabs"
 
 THIRD_PARTY = {"PySide6", "pyte", "paramiko", "serial", "cryptography"}
 
 # layer -> top-level modules it must never import
 FORBIDDEN: dict[str, set[str]] = {
-    "domain": {"termdeck.application", "termdeck.infrastructure", "termdeck.ui", "termdeck.app"}
+    "domain": {"hosttabs.application", "hosttabs.infrastructure", "hosttabs.ui", "hosttabs.app"}
     | THIRD_PARTY,
-    "application": {"termdeck.infrastructure", "termdeck.ui", "termdeck.app"} | THIRD_PARTY,
-    "infrastructure": {"termdeck.ui", "termdeck.app", "PySide6"},
-    "ui": {"termdeck.infrastructure", "termdeck.app", "pyte", "paramiko", "serial", "cryptography"},
+    "application": {"hosttabs.infrastructure", "hosttabs.ui", "hosttabs.app"} | THIRD_PARTY,
+    "infrastructure": {"hosttabs.ui", "hosttabs.app", "PySide6"},
+    "ui": {"hosttabs.infrastructure", "hosttabs.app", "pyte", "paramiko", "serial", "cryptography"},
 }
 
 
@@ -70,7 +70,7 @@ def _layer_files() -> list[tuple[str, Path]]:
 
 def test_layers_exist() -> None:
     for layer in FORBIDDEN:
-        assert (SRC / layer / "__init__.py").is_file(), f"missing package: termdeck.{layer}"
+        assert (SRC / layer / "__init__.py").is_file(), f"missing package: hosttabs.{layer}"
 
 
 @pytest.mark.parametrize(
@@ -87,11 +87,11 @@ def test_rules_detect_violation(tmp_path: Path) -> None:
     """Self-check: the parser resolves absolute and relative imports."""
     probe = tmp_path / "probe.py"
     probe.write_text(
-        "from ..infrastructure import fs\nimport paramiko\nfrom termdeck.domain import models\n",
+        "from ..infrastructure import fs\nimport paramiko\nfrom hosttabs.domain import models\n",
         encoding="utf-8",
     )
-    names = _imports(probe, package="termdeck.ui")
-    assert "termdeck.infrastructure" in names
+    names = _imports(probe, package="hosttabs.ui")
+    assert "hosttabs.infrastructure" in names
     assert "paramiko" in names
-    assert not _violates("termdeck.domain.models", FORBIDDEN["ui"])
-    assert _violates("termdeck.infrastructure", FORBIDDEN["ui"])
+    assert not _violates("hosttabs.domain.models", FORBIDDEN["ui"])
+    assert _violates("hosttabs.infrastructure", FORBIDDEN["ui"])

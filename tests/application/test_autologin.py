@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from termdeck.application.autologin import AutoLogin, LoginState
-from termdeck.domain.models import LoginProfile, Secrets
+from hosttabs.application.autologin import AutoLogin, LoginState
+from hosttabs.domain.models import LoginProfile, Secrets
 from tests.fakes import FakeClock
 
 PW = Secrets(password="pw-ğ", enable_secret="en")

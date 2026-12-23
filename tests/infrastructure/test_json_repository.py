@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from termdeck.domain.errors import StorageError
-from termdeck.domain.models import Settings
-from termdeck.infrastructure.json_repository import JsonSettingsRepository
+from hosttabs.domain.errors import StorageError
+from hosttabs.domain.models import Settings
+from hosttabs.infrastructure.json_repository import JsonSettingsRepository
 
 
 @pytest.fixture

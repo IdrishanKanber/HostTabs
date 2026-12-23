@@ -10,12 +10,12 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
-import termdeck.ui.session_tab as module
-from termdeck.application.session import Session
-from termdeck.domain.errors import HostKeyChanged, TransportError, VaultLocked
-from termdeck.domain.models import Connection, LoginProfile, Protocol, SessionState, Settings
-from termdeck.ui.session_tab import SessionTab
-from termdeck.ui.terminal_widget import TerminalWidget
+import hosttabs.ui.session_tab as module
+from hosttabs.application.session import Session
+from hosttabs.domain.errors import HostKeyChanged, TransportError, VaultLocked
+from hosttabs.domain.models import Connection, LoginProfile, Protocol, SessionState, Settings
+from hosttabs.ui.session_tab import SessionTab
+from hosttabs.ui.terminal_widget import TerminalWidget
 from tests.fakes import FakeClock, FakeEmulator, FakeTransport, FakeTransportFactory
 
 S = SessionState
@@ -479,7 +479,7 @@ def test_changed_host_key(started: Bench, monkeypatch: pytest.MonkeyPatch, forge
 
 def test_forget_can_fail(started: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
     def forget(host: str, port: int) -> None:
-        raise module.TermDeckError("Dosya yazılamadı")
+        raise module.HostTabsError("Dosya yazılamadı")
 
     monkeypatch.setattr(module, "show_host_key_changed", lambda parent, error: True)
     monkeypatch.setattr(started.tab, "_forget_host_key", forget)

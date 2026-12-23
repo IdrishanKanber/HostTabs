@@ -5,13 +5,13 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QPushButton
 from pytestqt.qtbot import QtBot
 
-from termdeck.domain.errors import StorageError, ValidationError, WrongMasterPassword
-from termdeck.ui.dialogs.change_password import ChangePasswordDialog
+from hosttabs.domain.errors import StorageError, ValidationError, WrongMasterPassword
+from hosttabs.ui.dialogs.change_password import ChangePasswordDialog
 
 OLD = "Old-Secret-ğ"
 NEW = "New-Secret-ş"
 FIELDS = ("old", "new", "repeat")
-FILE = "/veri/<b>İşyeri</b>.termdeck"
+FILE = "/veri/<b>İşyeri</b>.hosttabs"
 
 
 class Change:

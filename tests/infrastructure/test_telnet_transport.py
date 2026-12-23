@@ -6,10 +6,10 @@ from collections.abc import Iterator
 
 import pytest
 
-from termdeck.application.ports import Transport
-from termdeck.domain.errors import TransportClosed, TransportError
-from termdeck.infrastructure.transports.telnet import TelnetTransport
-from termdeck.infrastructure.transports.telnet_parser import (
+from hosttabs.application.ports import Transport
+from hosttabs.domain.errors import TransportClosed, TransportError
+from hosttabs.infrastructure.transports.telnet import TelnetTransport
+from hosttabs.infrastructure.transports.telnet_parser import (
     DO,
     IAC,
     NAWS,

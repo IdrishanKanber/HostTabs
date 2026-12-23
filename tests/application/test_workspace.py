@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from termdeck.application.workspace import OpenFile, Workspace
-from termdeck.domain.errors import StorageError, VaultLocked, WrongMasterPassword
-from termdeck.domain.models import Connection, Library, Protocol, Secrets
+from hosttabs.application.workspace import OpenFile, Workspace
+from hosttabs.domain.errors import StorageError, VaultLocked, WrongMasterPassword
+from hosttabs.domain.models import Connection, Library, Protocol, Secrets
 from tests.fakes import FakeClock, FakeFile
 
 PW = "parola-1"
@@ -47,10 +47,10 @@ def test_starts_empty(bench: Bench) -> None:
 
 
 def test_create(bench: Bench) -> None:
-    file = bench.workspace.create(bench.folder / "İşyeri.termdeck", PW)
+    file = bench.workspace.create(bench.folder / "İşyeri.hosttabs", PW)
     assert bench.workspace.files == (file,)
     assert file.name == "İşyeri"
-    assert file.path == bench.folder / "İşyeri.termdeck"
+    assert file.path == bench.folder / "İşyeri.hosttabs"
     assert file.is_unlocked()
     assert bench.changes == 1
     file.connections.add(SW1, Secrets(password="x"))
@@ -60,7 +60,7 @@ def test_create(bench: Bench) -> None:
 
 
 def test_failed_create_adds_nothing(bench: Bench) -> None:
-    path = bench.existing("a.termdeck", SW1)
+    path = bench.existing("a.hosttabs", SW1)
     with pytest.raises(StorageError):
         bench.workspace.create(path, PW)
     assert bench.workspace.files == ()
@@ -68,7 +68,7 @@ def test_failed_create_adds_nothing(bench: Bench) -> None:
 
 
 def test_open_asks_for_the_password_of_the_file(bench: Bench) -> None:
-    file = bench.workspace.open(bench.existing("a.termdeck", SW1))
+    file = bench.workspace.open(bench.existing("a.hosttabs", SW1))
     assert bench.workspace.files == (file,)
     assert not file.is_unlocked()
     for name in ("connections", "groups"):
@@ -85,8 +85,8 @@ def test_open_asks_for_the_password_of_the_file(bench: Bench) -> None:
 
 
 def test_several_files_are_open_together(bench: Bench) -> None:
-    first = bench.workspace.open(bench.existing("a.termdeck", SW1))
-    second = bench.workspace.create(bench.folder / "b.termdeck", "parola-2")
+    first = bench.workspace.open(bench.existing("a.hosttabs", SW1))
+    second = bench.workspace.create(bench.folder / "b.hosttabs", "parola-2")
     first.unlock(PW)
     assert bench.workspace.files == (first, second)
     second.connections.add(Connection("c2", "SW2", Protocol.TELNET, host="h2"))
@@ -97,21 +97,21 @@ def test_several_files_are_open_together(bench: Bench) -> None:
 
 
 def test_same_file_is_opened_only_once(bench: Bench) -> None:
-    path = bench.existing("a.termdeck", SW1)
+    path = bench.existing("a.hosttabs", SW1)
     file = bench.workspace.open(path)
     file.unlock(PW)
     changes = bench.changes
     assert bench.workspace.open(path) is file
-    assert bench.workspace.open(bench.folder / "x" / ".." / "a.termdeck") is file
+    assert bench.workspace.open(bench.folder / "x" / ".." / "a.hosttabs") is file
     assert file.is_unlocked()
     assert bench.workspace.files == (file,)
     assert bench.changes == changes
 
 
 def test_same_file_with_another_name(bench: Bench) -> None:
-    path = bench.existing("a.termdeck", SW1)
+    path = bench.existing("a.hosttabs", SW1)
     path.write_bytes(b"x")
-    link = bench.folder / "b.termdeck"
+    link = bench.folder / "b.hosttabs"
     try:
         os.link(path, link)
     except OSError:
@@ -121,7 +121,7 @@ def test_same_file_with_another_name(bench: Bench) -> None:
 
 
 def test_lock_forgets_the_connections(bench: Bench) -> None:
-    file = bench.workspace.open(bench.existing("a.termdeck", SW1))
+    file = bench.workspace.open(bench.existing("a.hosttabs", SW1))
     file.unlock(PW)
     file.connections.library()
     file.lock()
@@ -134,15 +134,15 @@ def test_lock_forgets_the_connections(bench: Bench) -> None:
 
 
 def test_services_stay_the_same_while_open(bench: Bench) -> None:
-    file = bench.workspace.create(bench.folder / "a.termdeck", PW)
+    file = bench.workspace.create(bench.folder / "a.hosttabs", PW)
     assert file.connections is file.connections
     file.connections.add(SW1)
     assert file.groups.tree().children[0].connections == (SW1,)
 
 
 def test_close(bench: Bench) -> None:
-    first = bench.workspace.create(bench.folder / "a.termdeck", PW)
-    second = bench.workspace.create(bench.folder / "b.termdeck", PW)
+    first = bench.workspace.create(bench.folder / "a.hosttabs", PW)
+    second = bench.workspace.create(bench.folder / "b.hosttabs", PW)
     before = bench.changes
     bench.workspace.close(first)
     assert bench.workspace.files == (second,)
@@ -154,12 +154,12 @@ def test_close(bench: Bench) -> None:
 
 
 def test_host_keys_belong_to_the_file(bench: Bench) -> None:
-    file = bench.workspace.create(bench.folder / "a.termdeck", PW)
+    file = bench.workspace.create(bench.folder / "a.hosttabs", PW)
     assert file.host_keys is bench.disk[file.path]
 
 
 def test_change_password(bench: Bench) -> None:
-    file = bench.workspace.create(bench.folder / "a.termdeck", PW)
+    file = bench.workspace.create(bench.folder / "a.hosttabs", PW)
     file.change_password(PW, "parola-2")
     file.lock()
     file.unlock("parola-2")
@@ -169,8 +169,8 @@ def test_change_password(bench: Bench) -> None:
 
 
 def two_open_files(bench: Bench) -> tuple[OpenFile, OpenFile]:
-    a = bench.workspace.create(bench.folder / "a.termdeck", PW)
-    b = bench.workspace.create(bench.folder / "b.termdeck", PW)
+    a = bench.workspace.create(bench.folder / "a.hosttabs", PW)
+    b = bench.workspace.create(bench.folder / "b.hosttabs", PW)
     bench.changes = 0
     return a, b
 
@@ -216,12 +216,12 @@ def test_auto_lock_can_be_changed_and_switched_off(bench: Bench) -> None:
 
 @pytest.mark.parametrize("how", ["create", "unlock"])
 def test_opening_counts_as_activity(bench: Bench, how: str) -> None:
-    path = bench.existing("a.termdeck", SW1)
+    path = bench.existing("a.hosttabs", SW1)
     file = bench.workspace.open(path)
     bench.clock.advance(10**6)
     if how == "unlock":
         file.unlock(PW)
     else:
-        file = bench.workspace.create(bench.folder / "b.termdeck", PW)
+        file = bench.workspace.create(bench.folder / "b.hosttabs", PW)
     assert not bench.workspace.check_idle()
     assert file.is_unlocked()

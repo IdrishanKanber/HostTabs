@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from termdeck.domain.errors import StorageError
-from termdeck.domain.models import (
+from hosttabs.domain.errors import StorageError
+from hosttabs.domain.models import (
     Connection,
     Library,
     LoginProfile,
@@ -13,7 +13,7 @@ from termdeck.domain.models import (
     SerialSettings,
     Settings,
 )
-from termdeck.infrastructure.codec import (
+from hosttabs.infrastructure.codec import (
     library_from_json,
     library_to_json,
     settings_from_json,

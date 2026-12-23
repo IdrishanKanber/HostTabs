@@ -4,13 +4,13 @@ import socket
 
 import pytest
 
-from termdeck.application.ports import TransportFactory
-from termdeck.domain.errors import TransportError
-from termdeck.domain.models import Connection, HostKey, Protocol, Secrets, SerialSettings
-from termdeck.infrastructure.transports.factory import DefaultTransportFactory
-from termdeck.infrastructure.transports.serial_port import SerialTransport
-from termdeck.infrastructure.transports.ssh import SshTransport
-from termdeck.infrastructure.transports.telnet import TelnetTransport
+from hosttabs.application.ports import TransportFactory
+from hosttabs.domain.errors import TransportError
+from hosttabs.domain.models import Connection, HostKey, Protocol, Secrets, SerialSettings
+from hosttabs.infrastructure.transports.factory import DefaultTransportFactory
+from hosttabs.infrastructure.transports.serial_port import SerialTransport
+from hosttabs.infrastructure.transports.ssh import SshTransport
+from hosttabs.infrastructure.transports.telnet import TelnetTransport
 from tests.fakes import FakeHostKeyStore
 from tests.ssh_server import HOST, PASSWORD, USER, SshTestServer, ed25519_pem, load_ed25519
 

@@ -5,9 +5,9 @@ import threading
 import time
 from collections.abc import Callable
 
-from termdeck.application.session import Session
-from termdeck.domain.errors import TransportError
-from termdeck.domain.models import (
+from hosttabs.application.session import Session
+from hosttabs.domain.errors import TransportError
+from hosttabs.domain.models import (
     Connection,
     HostKey,
     LoginProfile,

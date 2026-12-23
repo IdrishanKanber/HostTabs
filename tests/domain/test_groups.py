@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from termdeck.domain.groups import (
+from hosttabs.domain.groups import (
     SEPARATOR,
     GroupNode,
     build_tree,
@@ -9,7 +9,7 @@ from termdeck.domain.groups import (
     rename_group,
     split_group,
 )
-from termdeck.domain.models import Connection, Library, Protocol
+from hosttabs.domain.models import Connection, Library, Protocol
 
 
 def _c(name: str, group: str) -> Connection:

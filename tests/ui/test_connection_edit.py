@@ -18,8 +18,8 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
-from termdeck.domain.models import Connection, LoginProfile, Protocol, Secrets, SerialSettings
-from termdeck.ui.dialogs.connection_edit import ConnectionEditDialog
+from hosttabs.domain.models import Connection, LoginProfile, Protocol, Secrets, SerialSettings
+from hosttabs.ui.dialogs.connection_edit import ConnectionEditDialog
 
 W = TypeVar("W", bound=QWidget)
 ACCEPTED = QDialog.DialogCode.Accepted

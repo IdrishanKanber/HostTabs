@@ -8,8 +8,8 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 
-from termdeck.domain.errors import VaultCorrupted, WrongMasterPassword
-from termdeck.infrastructure.vault_crypto import (
+from hosttabs.domain.errors import VaultCorrupted, WrongMasterPassword
+from hosttabs.infrastructure.vault_crypto import (
     KdfParams,
     aad,
     derive_key,

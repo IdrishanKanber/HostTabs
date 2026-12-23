@@ -4,9 +4,9 @@ import dataclasses
 
 import pytest
 
-from termdeck.domain.errors import ValidationError
-from termdeck.domain.models import Connection, LoginProfile, Protocol, SerialSettings
-from termdeck.domain.validation import effective_port, validate_connection
+from hosttabs.domain.errors import ValidationError
+from hosttabs.domain.models import Connection, LoginProfile, Protocol, SerialSettings
+from hosttabs.domain.validation import effective_port, validate_connection
 
 SSH = Connection(id="1", name="SW1", protocol=Protocol.SSH, host="10.0.0.1", group="A/B")
 TELNET = Connection(id="2", name="SW2", protocol=Protocol.TELNET, host="sw2.local")

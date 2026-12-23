@@ -7,9 +7,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
-from termdeck.domain.errors import ValidationError
-from termdeck.domain.models import SerialSettings
-from termdeck.ui.dialogs.serial_fields import SerialFieldsWidget
+from hosttabs.domain.errors import ValidationError
+from hosttabs.domain.models import SerialSettings
+from hosttabs.ui.dialogs.serial_fields import SerialFieldsWidget
 
 W = TypeVar("W", bound=QWidget)
 

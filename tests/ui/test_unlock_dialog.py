@@ -5,17 +5,17 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QPushButton
 from pytestqt.qtbot import QtBot
 
-from termdeck.domain.errors import (
+from hosttabs.domain.errors import (
     StorageError,
     ValidationError,
     VaultCorrupted,
     WrongMasterPassword,
 )
-from termdeck.ui.dialogs.unlock import UnlockDialog
+from hosttabs.ui.dialogs.unlock import UnlockDialog
 
 PASSWORD = "Sup3r-Secret-ğ"
 ACCEPTED = QDialog.DialogCode.Accepted
-FILE = "/veri/<b>İşyeri</b>.termdeck"
+FILE = "/veri/<b>İşyeri</b>.hosttabs"
 both = pytest.mark.parametrize("create", [True, False])
 
 

@@ -7,10 +7,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox, QTabBar
 from pytestqt.qtbot import QtBot
 
-from termdeck.domain.models import Connection, Protocol, SessionState, Settings
-from termdeck.ui.session_tab import SessionTab
-from termdeck.ui.tabs import SessionTabs
-from termdeck.ui.terminal_widget import TerminalWidget
+from hosttabs.domain.models import Connection, Protocol, SessionState, Settings
+from hosttabs.ui.session_tab import SessionTab
+from hosttabs.ui.tabs import SessionTabs
+from hosttabs.ui.terminal_widget import TerminalWidget
 from tests.fakes import FakeEmulator
 
 S = SessionState
@@ -67,7 +67,7 @@ class Bench:
             Settings(),
             lambda host, port: None,
         )
-        self.tabs.open_tab(connection, tab, "a.termdeck")
+        self.tabs.open_tab(connection, tab, "a.hosttabs")
         tab.start()
         if state is not None:
             session.on_state(state, None)
@@ -159,11 +159,11 @@ def test_counts(bench: Bench) -> None:
     bench.open(SW1, S.CONNECTED)
     bench.open(SW2, S.FAILED)
     assert bench.tabs.connected_count() == 2
-    assert bench.tabs.connected_ids() == {("a.termdeck", "1")}
+    assert bench.tabs.connected_ids() == {("a.hosttabs", "1")}
     bench.changes = 0
     _, session = bench.open(SW2, S.CONNECTED)
     assert bench.changes >= 1
-    assert bench.tabs.connected_ids() == {("a.termdeck", "1"), ("a.termdeck", "2")}
+    assert bench.tabs.connected_ids() == {("a.hosttabs", "1"), ("a.hosttabs", "2")}
     session.on_state(S.CLOSED, None)
     bench.qtbot.waitUntil(lambda: bench.tabs.connected_count() == 2)
 

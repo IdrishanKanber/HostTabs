@@ -9,13 +9,13 @@ from PySide6.QtGui import QAction, QContextMenuEvent, QIcon
 from PySide6.QtWidgets import QApplication, QLineEdit, QTreeView
 from pytestqt.qtbot import QtBot
 
-from termdeck.domain.groups import build_tree
-from termdeck.domain.models import Connection, Library, Protocol, SerialSettings
-from termdeck.ui.connection_tree import ConnectionTree, FileNode
+from hosttabs.domain.groups import build_tree
+from hosttabs.domain.models import Connection, Library, Protocol, SerialSettings
+from hosttabs.ui.connection_tree import ConnectionTree, FileNode
 
 LEFT = Qt.MouseButton.LeftButton
-FILE = "/veri/İşyeri.termdeck"
-OTHER = "/veri/Ev.termdeck"
+FILE = "/veri/İşyeri.hosttabs"
+OTHER = "/veri/Ev.hosttabs"
 IST = "Müşteri A/İstanbul"
 SW1 = Connection("1", "DC1-SW01", Protocol.SSH, IST, host="10.0.0.1")
 SW2 = Connection("2", "DC1-SW02", Protocol.TELNET, IST, host="core.example")

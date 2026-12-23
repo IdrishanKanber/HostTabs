@@ -14,12 +14,12 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
-from termdeck.domain.models import Settings
-from termdeck.ui.dialogs.settings import SettingsDialog
+from hosttabs.domain.models import Settings
+from hosttabs.ui.dialogs.settings import SettingsDialog
 
 W = TypeVar("W", bound=QWidget)
 # Not installed anywhere, so the tests do not depend on the fonts of the computer.
-FONT = "TermDeck Test Mono"
+FONT = "HostTabs Test Mono"
 CHANGED = Settings(
     font_family=FONT,
     font_size=14,

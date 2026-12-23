@@ -12,16 +12,16 @@ from pathlib import Path
 import paramiko
 import pytest
 
-from termdeck.application.ports import Transport
-from termdeck.domain.errors import (
+from hosttabs.application.ports import Transport
+from hosttabs.domain.errors import (
     HostKeyChanged,
     HostKeyRejected,
     StorageError,
     TransportClosed,
     TransportError,
 )
-from termdeck.domain.models import Connection, HostKey, Protocol, Secrets
-from termdeck.infrastructure.transports.ssh import SshTransport
+from hosttabs.domain.models import Connection, HostKey, Protocol, Secrets
+from hosttabs.infrastructure.transports.ssh import SshTransport
 from tests.fakes import FakeHostKeyStore
 from tests.ssh_server import HOST, PASSWORD, USER, SshTestServer, ed25519_pem, load_ed25519
 

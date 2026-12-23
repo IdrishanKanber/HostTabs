@@ -6,8 +6,8 @@ from collections.abc import Callable, Iterator
 
 import pytest
 
-from termdeck.application.session_sender import SessionSender
-from termdeck.domain.errors import TransportClosed, TransportError
+from hosttabs.application.session_sender import SessionSender
+from hosttabs.domain.errors import TransportClosed, TransportError
 
 
 class SlowSession:

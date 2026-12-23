@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from termdeck.infrastructure.transports.telnet_parser import (
+from hosttabs.infrastructure.transports.telnet_parser import (
     DO,
     DONT,
     ECHO,

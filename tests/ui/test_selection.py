@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from termdeck.domain.screen import Cell, ScreenSnapshot
-from termdeck.ui.selection import Selection, extract_text
+from hosttabs.domain.screen import Cell, ScreenSnapshot
+from hosttabs.ui.selection import Selection, extract_text
 
 COLS = 8
 

@@ -18,8 +18,8 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QMessageBox
 from pytestqt.qtbot import QtBot
 
-from termdeck.domain.screen import Cell, ScreenSnapshot
-from termdeck.ui.terminal_widget import DEFAULT_BG, DEFAULT_FG, TerminalWidget, to_qcolor
+from hosttabs.domain.screen import Cell, ScreenSnapshot
+from hosttabs.ui.terminal_widget import DEFAULT_BG, DEFAULT_FG, TerminalWidget, to_qcolor
 
 K = Qt.Key
 M = Qt.KeyboardModifier

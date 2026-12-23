@@ -4,7 +4,7 @@ import typing
 
 import pytest
 
-from termdeck.application import ports
+from hosttabs.application import ports
 from tests import fakes
 
 
