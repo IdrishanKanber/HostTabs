@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
@@ -10,34 +12,41 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from termdeck.application.vault_service import VaultService
 from termdeck.domain.errors import TermDeckError, WrongMasterPassword
 
 
 class UnlockDialog(QDialog):
-    def __init__(self, vault: VaultService, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        file: str,
+        submit: Callable[[str], None],
+        create: bool = False,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
-        self._vault = vault
-        create = vault.needs_setup()
-        self.setWindowTitle("Ana parola oluştur" if create else "Kasa kilidini aç")
+        self._submit = submit
+        self.setWindowTitle("Yeni dosya" if create else "Dosyayı aç")
         form = QFormLayout(self)
+        label = QLabel()
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setObjectName("file")
+        label.setText(file)
+        label.setWordWrap(True)
+        form.addRow(label)
         if create:
-            info = QLabel(
-                "Ana parolanızı unutursanız kayıtlı şifreler kurtarılamaz. "
-                "Bağlantı listeniz etkilenmez."
-            )
+            info = QLabel("Bu parolayı unutursanız dosyadaki hiçbir şey kurtarılamaz.")
             info.setWordWrap(True)
             form.addRow(info)
         self._password = QLineEdit()
         self._password.setObjectName("password")
         self._password.setEchoMode(QLineEdit.EchoMode.Password)
-        form.addRow("Ana parola", self._password)
+        form.addRow("Parola", self._password)
         self._repeat: QLineEdit | None = None
         if create:
             self._repeat = QLineEdit()
             self._repeat.setObjectName("repeat")
             self._repeat.setEchoMode(QLineEdit.EchoMode.Password)
-            form.addRow("Ana parola tekrarı", self._repeat)
+            form.addRow("Parola tekrarı", self._repeat)
 
         self._error = QLabel()
         self._error.setObjectName("error")
@@ -46,7 +55,7 @@ class UnlockDialog(QDialog):
         form.addRow(self._error)
         buttons = QDialogButtonBox()
         role = QDialogButtonBox.ButtonRole
-        ok = buttons.addButton("Oluştur" if create else "Kilidi aç", role.AcceptRole)
+        ok = buttons.addButton("Oluştur" if create else "Aç", role.AcceptRole)
         ok.setObjectName("ok")
         buttons.addButton("Vazgeç", role.RejectRole).setObjectName("cancel")
         buttons.accepted.connect(self.accept)
@@ -58,13 +67,10 @@ class UnlockDialog(QDialog):
     def accept(self) -> None:
         password = self._password.text()
         try:
-            if self._repeat is None:
-                self._vault.unlock(password)
-            else:
-                if password != self._repeat.text():
-                    self._error.setText("Parolalar eşleşmiyor")
-                    return
-                self._vault.create(password)
+            if self._repeat is not None and password != self._repeat.text():
+                self._error.setText("Parolalar eşleşmiyor")
+                return
+            self._submit(password)
         except TermDeckError as error:
             self._error.setText(str(error))
             if isinstance(error, WrongMasterPassword):

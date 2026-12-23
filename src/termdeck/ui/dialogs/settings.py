@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import replace
 
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -11,15 +9,10 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFontComboBox,
     QFormLayout,
-    QGroupBox,
-    QLabel,
-    QLineEdit,
-    QPushButton,
     QSpinBox,
     QWidget,
 )
 
-from termdeck.domain.errors import TermDeckError, WrongMasterPassword
 from termdeck.domain.models import Settings
 
 
@@ -31,23 +24,14 @@ def _spin(name: str, low: int, high: int, value: int) -> QSpinBox:
     return box
 
 
-def _password(name: str) -> QLineEdit:
-    field = QLineEdit()
-    field.setObjectName(name)
-    field.setEchoMode(QLineEdit.EchoMode.Password)
-    return field
-
-
 class SettingsDialog(QDialog):
     def __init__(
         self,
         settings: Settings,
-        change_master: Callable[[str, str], None],
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._settings = settings
-        self._change_master = change_master
         self.setWindowTitle("Ayarlar")
         form = QFormLayout(self)
         self._default = QCheckBox("Sistem yazı tipini kullan")
@@ -75,27 +59,6 @@ class SettingsDialog(QDialog):
         self._backspace.setChecked(settings.backspace_sends_ctrl_h)
         form.addRow(self._backspace)
 
-        group = QGroupBox("Ana parolayı değiştir")
-        master = QFormLayout(group)
-        self._old = _password("old_master")
-        self._new = _password("new_master")
-        self._repeat = _password("repeat_master")
-        self._fields = (self._old, self._new, self._repeat)
-        master.addRow("Mevcut ana parola", self._old)
-        master.addRow("Yeni ana parola", self._new)
-        master.addRow("Yeni ana parola tekrarı", self._repeat)
-        change = QPushButton("Değiştir")
-        change.setObjectName("change_master")
-        change.setAutoDefault(False)
-        change.clicked.connect(self._apply_master)
-        master.addRow(change)
-        self._status = QLabel()
-        self._status.setObjectName("master_status")
-        self._status.setTextFormat(Qt.TextFormat.PlainText)
-        self._status.setWordWrap(True)
-        master.addRow(self._status)
-        form.addRow(group)
-
         buttons = QDialogButtonBox()
         role = QDialogButtonBox.ButtonRole
         ok = buttons.addButton("Kaydet", role.AcceptRole)
@@ -115,34 +78,3 @@ class SettingsDialog(QDialog):
             scrollback_lines=self._history.value(),
             backspace_sends_ctrl_h=self._backspace.isChecked(),
         )
-
-    def _clear_fields(self) -> None:
-        for field in self._fields:
-            field.clear()
-
-    def _apply_master(self) -> None:
-        if self._new.text() != self._repeat.text():
-            self._status.setText("Parolalar eşleşmiyor")
-            return
-        try:
-            self._change_master(self._old.text(), self._new.text())
-        except TermDeckError as error:
-            self._status.setText(str(error))
-            if isinstance(error, WrongMasterPassword):
-                self._old.clear()
-                self._old.setFocus()
-            return
-        self._clear_fields()
-        self._status.setText("Ana parola değiştirildi")
-
-    def accept(self) -> None:
-        if any(field.text() for field in self._fields):
-            self._status.setText(
-                "Ana parola henüz değiştirilmedi. Değiştirin veya alanları boşaltın."
-            )
-            return
-        super().accept()
-
-    def done(self, result: int) -> None:
-        self._clear_fields()
-        super().done(result)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import logging
 import os
 import subprocess
@@ -14,21 +16,23 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 import paramiko
 import pytest
-from PySide6.QtWidgets import QDialog, QLineEdit
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QLineEdit, QPushButton
 from pytestqt.qtbot import QtBot
 
 import termdeck.app as app
 from termdeck.domain.models import HostKey
+from termdeck.infrastructure.encrypted_file import EncryptedFile
 from termdeck.ui.connection_tree import ConnectionTree
 from termdeck.ui.dialogs.connection_edit import ConnectionEditDialog
 from termdeck.ui.dialogs.unlock import UnlockDialog
-from termdeck.ui.main_window import MainWindow
 from termdeck.ui.tabs import SessionTabs
 from termdeck.ui.terminal_widget import TerminalWidget
 from tests.ssh_server import HOST, PASSWORD, USER, SshTestServer, ed25519_pem, load_ed25519
 
-SECRET = "Sup3r-Secret-ğ"
 MASTER = "Ana-Parola-ş1"
+NAME = "Omurga-Müşteri-ğ"
+GROUP = "İstanbul-Şube"
 
 
 @pytest.fixture(autouse=True)
@@ -46,100 +50,161 @@ def fill(**values: str) -> Callable[[QDialog], int]:
     def run(dialog: QDialog) -> int:
         for name, value in values.items():
             field = dialog.findChild(QLineEdit, name)
-            assert field is not None, name
-            field.setText(value)
+            if field is not None:  # `repeat` exists only for new files
+                field.setText(value)
         dialog.accept()
+        assert dialog.result() == QDialog.DialogCode.Accepted
         return dialog.result()
 
     return run
 
 
-def child(window: MainWindow, kind: type) -> object:
-    found = window.findChild(kind)
-    assert found is not None
-    return found
+class Program:
+    """Drives the window like a user."""
+
+    def __init__(self, qtbot: QtBot, home: Path) -> None:
+        self.window = app.build_main_window(home)
+        qtbot.addWidget(self.window)
+        with qtbot.waitExposed(self.window):
+            self.window.show()
+        self.window.start()
+        tree = self.window.findChild(ConnectionTree)
+        tabs = self.window.findChild(SessionTabs)
+        assert tree is not None
+        assert tabs is not None
+        self.tree = tree
+        self.tabs = tabs
+
+    def click(self, name: str) -> None:
+        action = self.window.findChild(QAction, name)
+        assert action is not None
+        action.trigger()
 
 
-def start(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, home: Path) -> MainWindow:
-    monkeypatch.setattr(UnlockDialog, "exec", fill(password=MASTER, repeat=MASTER))
-    window = app.build_main_window(home)
-    qtbot.addWidget(window)
-    with qtbot.waitExposed(window):
-        window.show()
-    window.start()
-    return window
+def plain_files(home: Path) -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in home.rglob("*") if p.is_file()}
 
 
-def assert_no_secret(home: Path, *secrets: str) -> None:
-    files = [p for p in home.rglob("*") if p.is_file()]
-    assert {"connections.json", "vault.bin", "termdeck.log"} <= {p.name for p in files}
-    for path in files:
-        data = path.read_bytes()
-        for secret in secrets:
-            for form in (secret, secret.encode("unicode_escape").decode()):
-                assert form.encode() not in data, path.name
+def assert_hidden(data: bytes, where: str) -> None:
+    for text in (HOST, NAME, GROUP, USER, PASSWORD, MASTER, "ssh-ed25519"):
+        for form in (text, text.encode("unicode_escape").decode()):
+            assert form.encode() not in data, (text, where)
 
 
-def test_no_secret_in_any_file(
+def test_whole_program(
     qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    home = tmp_path / "yeni" / "klasör"
-    caplog.set_level(logging.DEBUG)
-    window = start(qtbot, monkeypatch, home)
-    monkeypatch.setattr(
-        ConnectionEditDialog,
-        "exec",
-        fill(name="Müşteri-ğ", host="h", username="admin", password=SECRET, enable_secret=SECRET),
-    )
-    tree = child(window, ConnectionTree)
-    assert isinstance(tree, ConnectionTree)
-    tree.new_connection_requested.emit("İstanbul")
-    window.close()
-    assert "Müşteri-ğ" in (home / "connections.json").read_text(encoding="utf-8")
-    assert_no_secret(home, SECRET, MASTER)
-    assert SECRET not in caplog.text
-    assert MASTER not in caplog.text
-
-
-def test_ssh_session(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    asked: list[tuple[object, str, int, HostKey]] = []
+    """New file, new device, SSH session, restart. No address may be readable anywhere."""
+    asked: list[tuple[object, str, int, str]] = []
 
     def ask(parent: object, host: str, port: int, key: HostKey) -> bool:
         # Asked by the worker thread, but only the GUI thread may show it.
         assert threading.current_thread() is threading.main_thread()
-        asked.append((parent, host, port, key))
+        asked.append((parent, host, port, key.key_type))
         return True
 
+    home = tmp_path / "veri" / "klasör"
+    path = tmp_path / "belgeler" / "Cihazlar.termdeck"
+    path.parent.mkdir()
     monkeypatch.setattr(app, "ask_unknown_host_key", ask)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(path), ""))
+    monkeypatch.setattr(UnlockDialog, "exec", fill(password=MASTER, repeat=MASTER))
     server_key: paramiko.PKey = load_ed25519(ed25519_pem())
-    window = start(qtbot, monkeypatch, tmp_path)
-    tree = child(window, ConnectionTree)
-    tabs = child(window, SessionTabs)
-    assert isinstance(tree, ConnectionTree)
-    assert isinstance(tabs, SessionTabs)
-    with SshTestServer([server_key]) as server:
-        monkeypatch.setattr(
-            ConnectionEditDialog,
-            "exec",
-            fill(name="SW1", host=HOST, port=str(server.port), username=USER, password=PASSWORD),
-        )
-        tree.new_connection_requested.emit("")
-        selected = tree.selected_connection_id()
-        assert selected is not None
-        tree.connect_requested.emit(selected)
-        qtbot.waitUntil(lambda: tabs.connected_count() == 1, timeout=10000)
-        [(parent, host, port, key)] = asked
-        assert (parent, host, port) == (window, HOST, server.port)
-        assert key.key_type == "ssh-ed25519"
-        assert (tmp_path / "known_hosts").exists()
-        terminal = tabs.currentWidget().findChild(TerminalWidget)
+    program = Program(qtbot, home)
+    program.click("new_file")
+
+    def connect(server: SshTestServer) -> None:
+        program.tree.connect_requested.emit(*selected)
+        qtbot.waitUntil(lambda: program.tabs.connected_count() == 1, timeout=10000)
+        terminal = program.tabs.currentWidget().findChild(TerminalWidget)
         assert terminal is not None
         qtbot.keyClicks(terminal, "show")
         qtbot.waitUntil(lambda: server.received == b"show", timeout=5000)
-        tabs.close_all()
-        assert server.client_disconnected
-    window.close()
-    assert_no_secret(tmp_path, PASSWORD, MASTER)
+
+    with SshTestServer([server_key]) as server:
+        port = server.port
+        monkeypatch.setattr(
+            ConnectionEditDialog,
+            "exec",
+            fill(name=NAME, host=HOST, port=str(port), username=USER, password=PASSWORD),
+        )
+        program.tree.new_connection_requested.emit(str(path), GROUP)
+        selected = program.tree.selected_connection()
+        assert selected is not None
+        connect(server)
+        assert asked == [(program.window, HOST, port, "ssh-ed25519")]
+    qtbot.waitUntil(lambda: program.tabs.connected_count() == 0, timeout=10000)
+    reconnect = program.tabs.currentWidget().findChild(QPushButton, "reconnect")
+    info = program.tabs.currentWidget().findChild(QLabel, "info")
+    assert reconnect is not None
+    assert info is not None
+    reconnect.click()  # the server is gone: errors contain the address
+    qtbot.waitUntil(lambda: HOST in info.text(), timeout=15000)
+    program.window.close()
+
+    files = plain_files(home)
+    assert files.keys() == {"termdeck.log", "window.ini"}
+    for name, data in {**files, path.name: path.read_bytes()}.items():
+        assert_hidden(data, name)
+    assert_hidden(caplog.text.encode(), "log")
+
+    # The next start asks for the password; device, password and host key are in the file.
+    program = Program(qtbot, home)
+    program.tree.select_connection(*selected)
+    assert program.tree.selected_connection() == selected
+    program.window.close()
+
+
+def test_host_key_is_kept_in_the_file(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    asked: list[int] = []
+    path = tmp_path / "a.termdeck"
+
+    def ask(parent: object, host: str, port: int, key: HostKey) -> bool:
+        asked.append(port)
+        return True
+
+    monkeypatch.setattr(app, "ask_unknown_host_key", ask)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(path), ""))
+    monkeypatch.setattr(UnlockDialog, "exec", fill(password=MASTER, repeat=MASTER))
+    with SshTestServer([load_ed25519(ed25519_pem())]) as server:
+        program = Program(qtbot, tmp_path / "home")
+        program.click("new_file")
+        monkeypatch.setattr(
+            ConnectionEditDialog,
+            "exec",
+            fill(name=NAME, host=HOST, port=str(server.port), username=USER, password=PASSWORD),
+        )
+        program.tree.new_connection_requested.emit(str(path), "")
+        program.click("connect")
+        qtbot.waitUntil(lambda: program.tabs.connected_count() == 1, timeout=10000)
+        program.tabs.close_all()
+        program.window.close()
+        port = server.port
+    store = EncryptedFile(path)
+    store.unlock(MASTER)
+    key = store.lookup(HOST, port)
+    assert key is not None
+    assert key.key_type == "ssh-ed25519"
+    assert asked == [port]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "termdeck.application.vault_service",
+        "termdeck.infrastructure.encrypted_vault",
+        "termdeck.infrastructure.known_hosts",
+        "termdeck.infrastructure.json_repository.JsonConnectionRepository",
+    ],
+)
+def test_old_storage_is_gone(name: str) -> None:
+    package, _, last = name.rpartition(".")
+    assert importlib.util.find_spec(package) is not None
+    assert not hasattr(importlib.import_module(package), last)
+    if last.islower():
+        assert importlib.util.find_spec(name) is None
 
 
 # --- the real program in its own process ---
@@ -192,7 +257,7 @@ print(code, seen, box.buttons()[0].text().replace("&", ""))
     )
     assert result.returncode == 0, result.stderr
     # Qt's own buttons are Turkish, too.
-    assert result.stdout.strip() == "0 ['Ana parola oluştur', 'window'] Hayır"
+    assert result.stdout.strip() == "0 ['window'] Hayır"
     log = (tmp_path / "termdeck.log").read_text(encoding="utf-8")
     assert "RuntimeError" in log  # nobody sees stderr of a desktop program
     assert "Sup3r-Secret" not in log

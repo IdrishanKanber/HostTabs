@@ -15,16 +15,14 @@ from PySide6.QtCore import QLibraryInfo, QLockFile, QSettings, QTranslator
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from termdeck import __version__
-from termdeck.application.connection_service import ConnectionService
-from termdeck.application.group_service import GroupService
+from termdeck.application.ports import HostKeyStore
 from termdeck.application.session import Session
-from termdeck.application.vault_service import VaultService
+from termdeck.application.workspace import Workspace
 from termdeck.domain.errors import TermDeckError
 from termdeck.domain.models import Connection, HostKey, Secrets, SessionState, Settings
-from termdeck.infrastructure.encrypted_vault import EncryptedFileVault
+from termdeck.infrastructure.encrypted_file import EncryptedFile
 from termdeck.infrastructure.fs import data_dir, ensure_dir
-from termdeck.infrastructure.json_repository import JsonConnectionRepository, JsonSettingsRepository
-from termdeck.infrastructure.known_hosts import KnownHostsStore
+from termdeck.infrastructure.json_repository import JsonSettingsRepository
 from termdeck.infrastructure.terminal.pyte_emulator import PyteEmulator
 from termdeck.infrastructure.transports.factory import DefaultTransportFactory
 from termdeck.infrastructure.transports.serial_port import list_serial_ports
@@ -49,33 +47,29 @@ def _configure_logging(folder: Path) -> None:
 def build_main_window(home: Path | None = None) -> MainWindow:
     folder = ensure_dir(home or data_dir())
     _configure_logging(folder)
-    store = EncryptedFileVault(folder / "vault.bin")
-    vault = VaultService(store, time, Settings().auto_lock_minutes)
-    connections = ConnectionService(JsonConnectionRepository(folder / "connections.json"), store)
-    hosts = KnownHostsStore(folder / "known_hosts")
-    factory = DefaultTransportFactory(hosts)
+    workspace = Workspace(EncryptedFile, time, Settings().auto_lock_minutes)
     caller = MainThreadCaller()
 
     def check(host: str, port: int, key: HostKey) -> bool:
         return caller.call(lambda: ask_unknown_host_key(window, host, port, key))
 
     def session(
+        host_keys: HostKeyStore,
         connection: Connection,
         secrets: Secrets | None,
         on_data: Callable[[bytes], None],
         on_state: Callable[[SessionState, str | None], None],
     ) -> Session:
-        return Session(connection, secrets, factory, check, time, on_data, on_state)
+        return Session(
+            connection, secrets, DefaultTransportFactory(host_keys), check, time, on_data, on_state
+        )
 
     window = MainWindow(
-        connections,
-        GroupService(connections),
-        vault,
+        workspace,
         JsonSettingsRepository(folder / "settings.json"),
         session,
         PyteEmulator,
         list_serial_ports,
-        hosts.forget,
         QSettings(str(folder / "window.ini"), QSettings.Format.IniFormat),
     )
     return window

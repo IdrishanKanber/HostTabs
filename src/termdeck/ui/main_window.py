@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import cast
 
 from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, Qt, QTimer
@@ -9,6 +11,7 @@ from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QFileDialog,
     QInputDialog,
     QLabel,
     QMainWindow,
@@ -18,15 +21,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from termdeck.application.connection_service import ConnectionService
-from termdeck.application.group_service import GroupService
-from termdeck.application.ports import SettingsRepository, TerminalEmulator
+from termdeck.application.ports import HostKeyStore, SettingsRepository, TerminalEmulator
 from termdeck.application.session import Session
-from termdeck.application.vault_service import VaultService
-from termdeck.domain.errors import TermDeckError, VaultLocked
+from termdeck.application.workspace import OpenFile, Workspace
+from termdeck.domain.errors import StorageError, TermDeckError, VaultLocked
 from termdeck.domain.groups import GroupNode, normalize_group
-from termdeck.domain.models import Connection, Protocol, Secrets, SessionState, Settings
-from termdeck.ui.connection_tree import ConnectionTree
+from termdeck.domain.models import Connection, Secrets, SessionState, Settings
+from termdeck.ui.connection_tree import ConnectionTree, FileNode
+from termdeck.ui.dialogs.change_password import ChangePasswordDialog
 from termdeck.ui.dialogs.connection_edit import ConnectionEditDialog
 from termdeck.ui.dialogs.settings import SettingsDialog
 from termdeck.ui.dialogs.unlock import UnlockDialog
@@ -53,27 +55,24 @@ def _accepted(dialog: QDialog) -> bool:
 class MainWindow(QMainWindow):
     def __init__(
         self,
-        connections: ConnectionService,
-        groups: GroupService,
-        vault: VaultService,
+        workspace: Workspace,
         settings_repo: SettingsRepository,
-        make_session: Callable[[Connection, Secrets | None, _Data, _State], Session],
+        make_session: Callable[[HostKeyStore, Connection, Secrets | None, _Data, _State], Session],
         make_emulator: Callable[[int, int, int], TerminalEmulator],
         list_ports: Callable[[], list[str]],
-        forget_host_key: Callable[[str, int], None],
         window_state: QSettings,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._connections = connections
-        self._groups = groups
-        self._vault = vault
+        self._workspace = workspace
+        self._restoring = False
+        self._paths: list[str] = []
+        self._folder = Path.home()
         self._repo = settings_repo
         self._settings = Settings()
         self._make_session = make_session
         self._make_emulator = make_emulator
         self._ports = list_ports
-        self._forget = forget_host_key
         self._ini = window_state
         self.setWindowTitle("TermDeck")
         self.resize(1100, 700)
@@ -102,10 +101,12 @@ class MainWindow(QMainWindow):
             toolbar.addAction(item)
             return item
 
-        action("new_connection", "+ Bağlantı", lambda: self._edit(tree.selected_group()))
-        action("new_group", "+ Grup", lambda: self._group(tree.selected_group()))
+        action("new_file", "Yeni dosya", self._new_file)
+        action("open_file", "Dosya aç", self._open_file)
+        action("new_connection", "+ Bağlantı", lambda: self._new_item(False))
+        action("new_group", "+ Grup", lambda: self._new_item(True))
         action("connect", "Bağlan", self._connect_selected)
-        self._lock = action("lock", "Kilitle", self._toggle)
+        self._lock = action("lock", "Kilitle", workspace.lock_all)
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         toolbar.addWidget(spacer)
@@ -114,18 +115,30 @@ class MainWindow(QMainWindow):
         self._status.setObjectName("status")
         self.statusBar().addWidget(self._status)
         tree.connect_requested.connect(self._connect)
+        tree.new_file_requested.connect(self._new_file)
+        tree.open_file_requested.connect(self._open_file)
+        tree.unlock_requested.connect(lambda key: self._file_action(key, self._unlock))
+        tree.lock_requested.connect(lambda key: self._file_action(key, OpenFile.lock))
+        tree.close_requested.connect(lambda key: self._file_action(key, workspace.close))
+        tree.password_requested.connect(lambda key: self._file_action(key, self._password))
         tree.new_connection_requested.connect(self._edit)
-        tree.edit_requested.connect(lambda key: self._edit("", key))
-        tree.duplicate_requested.connect(self._duplicate)
+        tree.edit_requested.connect(lambda file, key: self._edit(file, "", key))
+        tree.duplicate_requested.connect(
+            lambda file, key: self._change(file, lambda f: f.connections.duplicate(key))
+        )
         tree.delete_requested.connect(self._delete)
         tree.move_requested.connect(
-            lambda key, path: self._change(lambda: groups.move_connection(key, path))
+            lambda file, key, path: self._change(
+                file, lambda f: f.groups.move_connection(key, path)
+            )
         )
         tree.new_group_requested.connect(self._group)
-        tree.rename_group_requested.connect(lambda path: self._group(path, True))
-        tree.delete_group_requested.connect(lambda path: self._change(lambda: groups.delete(path)))
+        tree.rename_group_requested.connect(lambda file, path: self._group(file, path, True))
+        tree.delete_group_requested.connect(
+            lambda file, path: self._change(file, lambda f: f.groups.delete(path))
+        )
         self._tabs.counts_changed.connect(self._refresh)
-        vault.add_listener(lambda _: self._refresh())
+        workspace.add_listener(self._rebuild)
         self._refresh()
         self._timer = QTimer(self)
         self._timer.setObjectName("auto_lock")
@@ -136,12 +149,12 @@ class MainWindow(QMainWindow):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if event.type() in (QEvent.Type.KeyPress, QEvent.Type.MouseButtonPress):
-            self._vault.touch()
+            self._workspace.touch()
         return False
 
     def _idle(self) -> None:
         with self._errors():
-            self._vault.check_idle()
+            self._workspace.check_idle()
 
     def _warn(self, text: str) -> None:
         QMessageBox.warning(QApplication.activeModalWidget() or self, "TermDeck", text)
@@ -160,98 +173,184 @@ class MainWindow(QMainWindow):
     def start(self) -> None:
         with self._errors():
             self._settings = self._repo.load()
-        self._vault.set_auto_lock_minutes(self._settings.auto_lock_minutes)
-        with self._errors():
-            self._tree.set_tree(self._groups.tree())
-        with self._errors():
-            if self._vault.needs_setup():
-                self._unlock()
+        self._workspace.set_auto_lock_minutes(self._settings.auto_lock_minutes)
+
+        try:
+            paths = json.loads(str(self._ini.value("files", "[]")))
+        except (ValueError, RecursionError):
+            paths = []
+        self._restoring = True
+        try:
+            if isinstance(paths, list):
+                for path in paths:
+                    if isinstance(path, str) and path:
+                        self._workspace.open(Path(path))
+                        self._folder = Path(path).parent
+        finally:
+            self._restoring = False
+        self._rebuild()
+        if len(self._workspace.files) == 1:
+            file = self._workspace.files[0]
+            self._unlock(file)
+            self._tree.select_file(str(file.path))
+
+    def _rebuild(self) -> None:
+        files = self._workspace.files
+        paths = [str(f.path) for f in files]
+        if not self._restoring and paths != self._paths:
+            self._paths = paths
+            self._ini.setValue("files", json.dumps(paths))
+            self._ini.sync()
+        self._tree.set_files(
+            [
+                FileNode(str(f.path), f.name, f.groups.tree() if f.is_unlocked() else None)
+                for f in files
+            ]
+        )
+        self._refresh()
 
     def _refresh(self) -> None:
-        opened = self._vault.is_unlocked()
-        self._lock.setText("Kilitle" if opened else "Kilidi aç")
-        label = "açık" if opened else "kilitli"
-        self._status.setText(f"Kasa: {label} · {self._tabs.connected_count()} oturum bağlı")
+        files = self._workspace.files
+        locked = sum(not f.is_unlocked() for f in files)
+        self._lock.setEnabled(locked < len(files))
+        suffix = f" ({locked} kilitli)" if locked else ""
+        text = f"{len(files)} dosya{suffix} · {self._tabs.connected_count()} oturum bağlı"
+        self._status.setText(
+            text if files else "Başlamak için yeni bir dosya oluşturun veya bir dosya açın"
+        )
         self._tree.set_connected(self._tabs.connected_ids())
 
-    def _unlock(self) -> bool:
-        if self._vault.is_unlocked():
-            return True
-        if not _accepted(UnlockDialog(self._vault, QApplication.activeModalWidget() or self)):
-            return False
-        with self._errors():
-            self._connections.flush_pending_deletes()
-        return True
+    def _file(self, key: str) -> OpenFile:
+        for file in self._workspace.files:
+            if str(file.path) == key:
+                return file
+        raise StorageError("Dosya açık değil")
 
-    def _toggle(self) -> None:
+    def _file_action(self, key: str, fn: Callable[[OpenFile], object]) -> None:
         with self._errors():
-            if self._vault.is_unlocked():
-                self._vault.lock()
-            else:
-                self._unlock()
+            fn(self._file(key))
+
+    def _unlock(self, file: OpenFile) -> bool:
+        return file.is_unlocked() or _accepted(
+            UnlockDialog(
+                str(file.path), file.unlock, parent=QApplication.activeModalWidget() or self
+            )
+        )
+
+    def _password(self, file: OpenFile) -> None:
+        _accepted(ChangePasswordDialog(str(file.path), file.change_password, self))
+
+    def _new_file(self) -> None:
+        name, _ = QFileDialog.getSaveFileName(
+            self,
+            "Yeni dosya",
+            str(self._folder),
+            "TermDeck (*.termdeck)",
+            options=QFileDialog.Option.DontConfirmOverwrite,
+        )
+        if not name:
+            return
+        path = Path(name if name.lower().endswith(".termdeck") else name + ".termdeck")
+        self._folder = path.parent
+        if path.exists():
+            self._warn("Bu adda bir dosya zaten var")
+            return
+
+        def create(password: str) -> None:
+            file = self._workspace.create(path, password)
+            self._tree.select_file(str(file.path))
+
+        _accepted(UnlockDialog(str(path), create, True, self))
+
+    def _open_file(self) -> None:
+        name, _ = QFileDialog.getOpenFileName(
+            self, "Dosya aç", str(self._folder), "TermDeck (*.termdeck)"
+        )
+        if not name:
+            return
+        self._folder = Path(name).parent
+        before = self._workspace.files
+        with self._errors():
+            file = self._workspace.open(Path(name))
+            if not self._unlock(file) and file not in before:
+                self._workspace.close(file)
+                return
+            self._tree.select_file(str(file.path))
+
+    def _new_item(self, group: bool) -> None:
+        key = self._tree.selected_file()
+        files = self._workspace.files
+        if key is None:
+            if len(files) != 1:
+                self.statusBar().showMessage("Önce listeden bir dosya seçin", 5000)
+                return
+            key = str(files[0].path)
+        with self._errors():
+            if self._unlock(self._file(key)):
+                if group:
+                    self._group(key, self._tree.selected_group())
+                else:
+                    self._edit(key, self._tree.selected_group())
 
     def _connect_selected(self) -> None:
-        key = self._tree.selected_connection_id()
-        if key is None:
+        selected = self._tree.selected_connection()
+        if selected is None:
             self.statusBar().showMessage("Önce listeden bir bağlantı seçin", 5000)
         else:
-            self._connect(key)
+            self._connect(*selected)
 
-    def _connect(self, key: str) -> None:
+    def _connect(self, file: str, key: str) -> None:
         with self._errors():
-            original = self._connections.get(key)
+            source = self._file(file)
+            original = source.connections.get(key)
 
             def session(data: _Data, state: _State) -> Session:
+                nonlocal source
+                source = self._workspace.open(Path(file))
+                if not self._unlock(source):
+                    raise VaultLocked("Dosya kilitli")
                 try:
-                    current = self._connections.get(key)
+                    current = source.connections.get(key)
                 except KeyError:
                     current = original
-                if (
-                    current.protocol is Protocol.SSH or current.login.auto_login
-                ) and not self._vault.needs_setup():
-                    self._unlock()
-                secrets = self._connections.secrets_for(key) if self._vault.is_unlocked() else None
-                return self._make_session(current, secrets, data, state)
+                return self._make_session(
+                    source.host_keys, current, source.connections.secrets_for(key), data, state
+                )
 
             tab = SessionTab(
                 original,
                 session,
                 lambda cols, rows: self._make_emulator(cols, rows, self._settings.scrollback_lines),
                 self._settings,
-                self._forget,
+                lambda host, port: source.host_keys.forget(host, port),
             )
-            self._tabs.open_tab(original, tab)
+            self._tabs.open_tab(original, tab, file)
             tab.start()
 
     def _change(
-        self, operation: Callable[[], Connection | None], select: str | None = None
+        self,
+        file: str,
+        operation: Callable[[OpenFile], Connection | None],
+        select: str | None = None,
     ) -> None:
-        # The library can be committed even if the vault write fails.
         with self._errors():
-            result = operation()
+            result = operation(self._file(file))
             if result is not None:
                 select = result.id
-        with self._errors():
-            self._tree.set_tree(self._groups.tree())
-            if select is not None:
-                self._tree.select_connection(select)
+        self._rebuild()
+        if select is not None:
+            self._tree.select_connection(file, select)
 
-    def _edit(self, group: str, key: str | None = None) -> None:
-        def credentials(unlock: bool = False) -> Secrets | None:
-            with self._errors():
-                if unlock:
-                    self._unlock()
-                if self._vault.is_unlocked():
-                    return (self._connections.secrets_for(key) if key else None) or Secrets()
-            return None
-
+    def _edit(self, file: str, group: str, key: str | None = None) -> None:
         with self._errors():
-            existing = self._connections.get(key) if key else None
+            source = self._file(file)
+            existing = source.connections.get(key) if key else None
+            secrets = source.connections.secrets_for(key) if key else None
             dialog = ConnectionEditDialog(
-                list(_paths(self._groups.tree())),
+                list(_paths(source.groups.tree())),
                 self._ports,
-                credentials(),
-                lambda: credentials(True),
+                secrets or Secrets(),
+                lambda: None,
                 existing,
                 group,
                 self,
@@ -259,34 +358,32 @@ class MainWindow(QMainWindow):
             if not _accepted(dialog):
                 return
             connection = dialog.result_connection()
-            secrets = dialog.result_secrets()
-            save = self._connections.update if existing else self._connections.add
+            changes = dialog.result_secrets()
+            while not self._unlock(source):
+                if self._ask("Dosya kilitli. Yaptığınız değişiklikler silinsin mi?"):
+                    return
 
-            def commit() -> None:
-                try:
-                    save(connection, secrets)
-                except VaultLocked:
-                    if self._unlock():
-                        save(connection, secrets)
-                    else:
-                        save(connection, None)
-                        self._warn("Kasa kilitli olduğu için şifreler kaydedilmedi")
+            def save(f: OpenFile) -> None:
+                if existing:
+                    f.connections.update(connection, changes)
+                else:
+                    f.connections.add(connection, changes)
 
-            self._change(commit, connection.id)
+            self._change(file, save, connection.id)
 
-    def _duplicate(self, key: str) -> None:
+    def _delete(self, file: str, key: str) -> None:
         with self._errors():
-            if not self._vault.needs_setup():
-                self._unlock()
-            self._change(lambda: self._connections.duplicate(key))
-
-    def _delete(self, key: str) -> None:
-        with self._errors():
-            name = self._connections.get(key).name
+            name = self._file(file).connections.get(key).name
             if self._ask(f"{name} silinsin mi? Kayıtlı şifreleri de silinir."):
-                self._change(lambda: self._connections.delete(key))
+                self._change(file, lambda f: f.connections.delete(key))
 
-    def _group(self, path: str, rename: bool = False) -> None:
+    def _group(self, file: str, path: str, rename: bool = False) -> None:
+        with self._errors():
+            if not self._file(file).is_unlocked():
+                raise VaultLocked("Dosya kilitli")
+            self._prompt_group(file, path, rename)
+
+    def _prompt_group(self, file: str, path: str, rename: bool) -> None:
         parent, _, name = path.rpartition("/") if rename else (path, "", "")
         title = "Grubu yeniden adlandır" if rename else "Yeni grup"
         text, ok = QInputDialog.getText(self, title, "Grup adı:", text=name)
@@ -298,18 +395,18 @@ class MainWindow(QMainWindow):
             return
         new = f"{parent}/{part}" if parent else part
         if rename:
-            self._change(lambda: self._groups.rename(path, new))
+            self._change(file, lambda f: f.groups.rename(path, new))
         else:
-            self._change(lambda: self._groups.create(new))
+            self._change(file, lambda f: f.groups.create(new))
 
     def _configure(self) -> None:
         with self._errors():
-            dialog = SettingsDialog(self._repo.load(), self._vault.change_master_password, self)
+            dialog = SettingsDialog(self._repo.load(), self)
             if _accepted(dialog):
                 settings = dialog.result_settings()
                 self._repo.save(settings)
                 self._settings = settings
-                self._vault.set_auto_lock_minutes(settings.auto_lock_minutes)
+                self._workspace.set_auto_lock_minutes(settings.auto_lock_minutes)
                 self._tabs.apply_settings(settings)
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -324,5 +421,5 @@ class MainWindow(QMainWindow):
         self._app.removeEventFilter(self)
         self._tabs.close_all()
         with self._errors():
-            self._vault.lock()
+            self._workspace.lock_all()
         event.accept()

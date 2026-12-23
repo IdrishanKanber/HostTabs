@@ -5,34 +5,42 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QPushButton
 from pytestqt.qtbot import QtBot
 
-from termdeck.application.vault_service import VaultService
-from termdeck.domain.errors import StorageError, VaultCorrupted
+from termdeck.domain.errors import (
+    StorageError,
+    ValidationError,
+    VaultCorrupted,
+    WrongMasterPassword,
+)
 from termdeck.ui.dialogs.unlock import UnlockDialog
-from tests.fakes import FakeClock, FakeVault
 
 PASSWORD = "Sup3r-Secret-ğ"
 ACCEPTED = QDialog.DialogCode.Accepted
+FILE = "/veri/<b>İşyeri</b>.termdeck"
+both = pytest.mark.parametrize("create", [True, False])
 
 
-class BrokenVault(FakeVault):
-    def __init__(self, error: Exception, master: str | None = None) -> None:
-        super().__init__(master)
-        self.error = error
+class Submit:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.error: Exception | None = None
 
-    def create(self, master_password: str) -> None:
-        raise self.error
+    def __call__(self, password: str) -> None:
+        self.calls.append(password)
+        if self.error is not None:
+            raise self.error
 
-    def unlock(self, master_password: str) -> None:
-        raise self.error
+
+@pytest.fixture
+def submit() -> Submit:
+    return Submit()
 
 
-def open_dialog(qtbot: QtBot, vault: FakeVault) -> tuple[UnlockDialog, VaultService]:
-    service = VaultService(vault, FakeClock(), 15)
-    dialog = UnlockDialog(service)
+def open_dialog(qtbot: QtBot, submit: Submit, create: bool) -> UnlockDialog:
+    dialog = UnlockDialog(FILE, submit, create)
     qtbot.addWidget(dialog)
     with qtbot.waitExposed(dialog):
         dialog.open()
-    return dialog, service
+    return dialog
 
 
 def field(dialog: QDialog, name: str) -> QLineEdit:
@@ -41,150 +49,102 @@ def field(dialog: QDialog, name: str) -> QLineEdit:
     return widget
 
 
-def error(dialog: QDialog) -> str:
-    label = dialog.findChild(QLabel, "error")
-    assert label is not None
-    assert label.textFormat() == Qt.TextFormat.PlainText
-    return label.text()
+def label(dialog: QDialog, name: str) -> str:
+    found = dialog.findChild(QLabel, name)
+    assert found is not None
+    assert found.textFormat() == Qt.TextFormat.PlainText
+    return found.text()
+
+
+def button(dialog: QDialog, name: str) -> QPushButton:
+    found = dialog.findChild(QPushButton, name)
+    assert found is not None, name
+    return found
 
 
 def click(qtbot: QtBot, dialog: QDialog, name: str) -> None:
-    button = dialog.findChild(QPushButton, name)
-    assert button is not None, name
-    qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    qtbot.mouseClick(button(dialog, name), Qt.MouseButton.LeftButton)
 
 
-def button_text(dialog: QDialog, name: str) -> str:
-    button = dialog.findChild(QPushButton, name)
-    assert button is not None, name
-    return button.text().replace("&", "")
-
-
-def is_open(dialog: QDialog) -> bool:
-    return dialog.isVisible()
-
-
-# --- first start: create ---
-
-
-def test_create_mode(qtbot: QtBot) -> None:
-    dialog, _ = open_dialog(qtbot, FakeVault())
-    assert dialog.windowTitle() == "Ana parola oluştur"
-    assert button_text(dialog, "ok") == "Oluştur"
-    assert button_text(dialog, "cancel") == "Vazgeç"
-    for name in ("password", "repeat"):
-        assert field(dialog, name).echoMode() == QLineEdit.EchoMode.Password
-    texts = [label.text() for label in dialog.findChildren(QLabel)]
-    assert (
-        "Ana parolanızı unutursanız kayıtlı şifreler kurtarılamaz. Bağlantı listeniz etkilenmez."
-        in texts
-    )
-    assert error(dialog) == ""
-
-
-def test_create(qtbot: QtBot) -> None:
-    vault = FakeVault()
-    dialog, service = open_dialog(qtbot, vault)
-    qtbot.keyClicks(field(dialog, "password"), "Sup3r-Secret")
-    qtbot.keyClicks(field(dialog, "repeat"), "Sup3r-Secret")
-    click(qtbot, dialog, "ok")
-    assert not is_open(dialog)
-    assert dialog.result() == ACCEPTED
-    assert service.is_unlocked()
-    assert vault.master == "Sup3r-Secret"
-
-
-def test_create_mismatch(qtbot: QtBot) -> None:
-    vault = FakeVault()
-    dialog, _ = open_dialog(qtbot, vault)
-    field(dialog, "password").setText(PASSWORD)
-    field(dialog, "repeat").setText(PASSWORD + " ")
-    click(qtbot, dialog, "ok")
-    assert error(dialog) == "Parolalar eşleşmiyor"
-    assert is_open(dialog)
-    assert vault.master is None
-    field(dialog, "repeat").setText(PASSWORD)
-    click(qtbot, dialog, "ok")
-    assert dialog.result() == ACCEPTED
-
-
-@pytest.mark.parametrize("password", ["", "short"])
-def test_create_too_short(qtbot: QtBot, password: str) -> None:
-    vault = FakeVault()
-    dialog, _ = open_dialog(qtbot, vault)
-    field(dialog, "password").setText(password)
-    field(dialog, "repeat").setText(password)
-    click(qtbot, dialog, "ok")
-    assert error(dialog) == "Ana parola en az 8 karakter olmalı"
-    assert is_open(dialog)
-    assert vault.master is None
-
-
-# --- unlock ---
-
-
-def test_unlock_mode(qtbot: QtBot) -> None:
-    dialog, _ = open_dialog(qtbot, FakeVault(PASSWORD))
-    assert dialog.windowTitle() == "Kasa kilidini aç"
-    assert button_text(dialog, "ok") == "Kilidi aç"
-    assert button_text(dialog, "cancel") == "Vazgeç"
-    assert field(dialog, "password").echoMode() == QLineEdit.EchoMode.Password
-    assert dialog.findChild(QLineEdit, "repeat") is None
+@both
+def test_texts(qtbot: QtBot, submit: Submit, create: bool) -> None:
+    dialog = open_dialog(qtbot, submit, create)
+    assert dialog.windowTitle() == ("Yeni dosya" if create else "Dosyayı aç")
+    assert label(dialog, "file") == FILE  # several files may ask for a password
+    assert label(dialog, "error") == ""
+    assert button(dialog, "ok").text().replace("&", "") == ("Oluştur" if create else "Aç")
+    assert button(dialog, "cancel").text().replace("&", "") == "Vazgeç"
+    texts = [found.text() for found in dialog.findChildren(QLabel)]
+    warning = "Bu parolayı unutursanız dosyadaki hiçbir şey kurtarılamaz."
+    assert (warning in texts) is create
+    assert (dialog.findChild(QLineEdit, "repeat") is not None) is create
+    for edit in dialog.findChildren(QLineEdit):
+        assert edit.echoMode() == QLineEdit.EchoMode.Password
     assert dialog.focusWidget() is field(dialog, "password")
 
 
-def test_unlock_wrong_then_right(qtbot: QtBot) -> None:
-    dialog, service = open_dialog(qtbot, FakeVault(PASSWORD))
-    field(dialog, "password").setText("wrong password")
+def test_create(qtbot: QtBot, submit: Submit) -> None:
+    dialog = open_dialog(qtbot, submit, True)
+    field(dialog, "password").setText(PASSWORD)
+    field(dialog, "repeat").setText(PASSWORD + " ")
     click(qtbot, dialog, "ok")
-    assert error(dialog) == "Ana parola yanlış"
-    assert is_open(dialog)
-    assert not service.is_unlocked()
+    assert label(dialog, "error") == "Parolalar eşleşmiyor"
+    assert submit.calls == []
+    assert dialog.isVisible()
+    field(dialog, "repeat").setText(PASSWORD)
+    click(qtbot, dialog, "ok")
+    assert dialog.result() == ACCEPTED
+    assert submit.calls == [PASSWORD]
+
+
+def test_unlock_wrong_then_right(qtbot: QtBot, submit: Submit) -> None:
+    dialog = open_dialog(qtbot, submit, False)
+    submit.error = WrongMasterPassword("Parola yanlış")
+    field(dialog, "password").setText("wrong")
+    click(qtbot, dialog, "ok")
+    assert label(dialog, "error") == "Parola yanlış"
+    assert dialog.isVisible()
     assert field(dialog, "password").text() == ""
     assert dialog.focusWidget() is field(dialog, "password")  # ready for the next try
+    submit.error = None
     field(dialog, "password").setText(PASSWORD)
     qtbot.keyClick(field(dialog, "password"), Qt.Key.Key_Return)
-    assert not is_open(dialog)
+    assert not dialog.isVisible()
     assert dialog.result() == ACCEPTED
-    assert service.is_unlocked()
 
 
-@pytest.mark.parametrize("master", [None, PASSWORD])
+@both
 @pytest.mark.parametrize(
-    "problem", [VaultCorrupted("Kasa dosyası bozuk"), StorageError("Kasa <i>okunamadı</i>")]
+    "problem",
+    [
+        VaultCorrupted("Dosya bozuk"),
+        StorageError("Dosya <i>okunamadı</i>"),
+        ValidationError("password", "Parola en az 8 karakter olmalı"),
+    ],
 )
-def test_other_errors_are_shown(qtbot: QtBot, problem: Exception, master: str | None) -> None:
-    dialog, _ = open_dialog(qtbot, BrokenVault(problem, master))
+def test_other_errors_are_shown(
+    qtbot: QtBot, submit: Submit, problem: Exception, create: bool
+) -> None:
+    dialog = open_dialog(qtbot, submit, create)
+    submit.error = problem
     for edit in dialog.findChildren(QLineEdit):
         edit.setText(PASSWORD)
     click(qtbot, dialog, "ok")
-    assert error(dialog) == str(problem)
-    assert is_open(dialog)
+    assert label(dialog, "error") == str(problem)
+    assert dialog.isVisible()
 
 
-# --- both ---
-
-
-@pytest.mark.parametrize("master", [None, PASSWORD])
-def test_cancel(qtbot: QtBot, master: str | None) -> None:
-    vault = FakeVault(master)
-    dialog, service = open_dialog(qtbot, vault)
-    for edit in dialog.findChildren(QLineEdit):
-        edit.setText(PASSWORD)
-    click(qtbot, dialog, "cancel")
-    assert not is_open(dialog)
-    assert dialog.result() == QDialog.DialogCode.Rejected
-    assert not service.is_unlocked()
-    assert vault.master == master
-
-
-@pytest.mark.parametrize("master", [None, PASSWORD])
-@pytest.mark.parametrize("button", ["ok", "cancel"])
-def test_password_is_not_kept_after_closing(qtbot: QtBot, master: str | None, button: str) -> None:
-    dialog, _ = open_dialog(qtbot, FakeVault(master))
+@both
+@pytest.mark.parametrize("name", ["ok", "cancel"])
+def test_password_is_not_kept_after_closing(
+    qtbot: QtBot, submit: Submit, name: str, create: bool
+) -> None:
+    dialog = open_dialog(qtbot, submit, create)
     edits = dialog.findChildren(QLineEdit)
     for edit in edits:
         edit.setText(PASSWORD)
-    click(qtbot, dialog, button)
-    assert not is_open(dialog)
+    click(qtbot, dialog, name)
+    assert not dialog.isVisible()
+    assert (dialog.result() == ACCEPTED) is (name == "ok")
+    assert submit.calls == ([PASSWORD] if name == "ok" else [])
     assert [edit.text() for edit in edits] == [""] * len(edits)

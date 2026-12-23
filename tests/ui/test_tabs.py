@@ -67,7 +67,7 @@ class Bench:
             Settings(),
             lambda host, port: None,
         )
-        self.tabs.open_tab(connection, tab)
+        self.tabs.open_tab(connection, tab, "a.termdeck")
         tab.start()
         if state is not None:
             session.on_state(state, None)
@@ -159,11 +159,11 @@ def test_counts(bench: Bench) -> None:
     bench.open(SW1, S.CONNECTED)
     bench.open(SW2, S.FAILED)
     assert bench.tabs.connected_count() == 2
-    assert bench.tabs.connected_ids() == {"1"}
+    assert bench.tabs.connected_ids() == {("a.termdeck", "1")}
     bench.changes = 0
     _, session = bench.open(SW2, S.CONNECTED)
     assert bench.changes >= 1
-    assert bench.tabs.connected_ids() == {"1", "2"}
+    assert bench.tabs.connected_ids() == {("a.termdeck", "1"), ("a.termdeck", "2")}
     session.on_state(S.CLOSED, None)
     bench.qtbot.waitUntil(lambda: bench.tabs.connected_count() == 2)
 
