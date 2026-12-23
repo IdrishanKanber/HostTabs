@@ -7,7 +7,7 @@ TermDeck, ağ cihazlarına SSH, Telnet ve seri port üzerinden bağlanmanızı s
 [GitHub Releases](https://github.com/IdrishanKanber/TermDeck/releases) sayfasından işletim sisteminize uygun paketi indirin.
 
 - **Windows x64** — `TermDeck-windows-x64.exe` imzasızdır. Dosyanın kaynağına güveniyorsanız SmartScreen uyarısında “Ek bilgi” → “Yine de çalıştır” seçeneklerini kullanın.
-- **macOS (yalnızca Apple Silicon)** — `TermDeck-macos-arm64.zip` arşivini açın ve TermDeck’i Uygulamalar klasörüne taşıyın. İlk açılış engellenirse Sistem Ayarları → Gizlilik ve Güvenlik → “Yine de Aç” yolunu izleyin.
+- **macOS 14 veya üzeri** — Apple Silicon (M serisi) için `TermDeck-macos-arm64.zip`, Intel işlemci için `TermDeck-macos-x64.zip` arşivini açın ve TermDeck’i Uygulamalar klasörüne taşıyın. İlk açılış engellenirse Sistem Ayarları → Gizlilik ve Güvenlik → “Yine de Aç” yolunu izleyin.
 - **Linux x64** — `TermDeck-linux-x64.tar.gz` için glibc 2.35 veya üzeri gerekir (örneğin Ubuntu 22.04). İndirdiğiniz klasörde şu komutları çalıştırın.
 
 ```bash
@@ -43,6 +43,6 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-Üç platformun derleme ve testleri geçince GitHub Actions paketleri yayımlar. Yayımlamadan denemek için GitHub → Actions → Release → “Run workflow” yolunu izleyin.
+Bütün paketlerin derleme ve testleri geçince GitHub Actions paketleri yayımlar. Yayımlamadan denemek için GitHub → Actions → Release → “Run workflow” yolunu izleyin.
 
 Paketler LGPLv3 lisanslı Qt ve PySide6 içerir.
