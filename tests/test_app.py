@@ -28,11 +28,12 @@ from termdeck.ui.dialogs.connection_edit import ConnectionEditDialog
 from termdeck.ui.dialogs.unlock import UnlockDialog
 from termdeck.ui.tabs import SessionTabs
 from termdeck.ui.terminal_widget import TerminalWidget
-from tests.ssh_server import HOST, PASSWORD, USER, SshTestServer, ed25519_pem, load_ed25519
+from tests.ssh_server import HOST, PASSWORD, SshTestServer, ed25519_pem, load_ed25519
 
 MASTER = "Ana-Parola-ş1"
 NAME = "Omurga-Müşteri-ğ"
 GROUP = "İstanbul-Şube"
+USER = "ag-yonetici-7Kq"  # not "admin": folder names can contain that
 
 
 @pytest.fixture(autouse=True)
@@ -44,6 +45,11 @@ def restore_logging() -> Iterator[None]:
         root.removeHandler(handler)
         handler.close()
     root.setLevel(level)
+
+
+@pytest.fixture(autouse=True)
+def server_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("tests.ssh_server.USER", USER)
 
 
 def fill(**values: str) -> Callable[[QDialog], int]:
