@@ -44,30 +44,16 @@ SERIAL = Connection(
 )
 
 
-class Unlock:
-    """Stands for the unlock dialog. Returns the stored secrets, None if cancelled."""
-
-    def __init__(self, result: Secrets | None = None) -> None:
-        self.result = result
-        self.calls = 0
-
-    def __call__(self) -> Secrets | None:
-        self.calls += 1
-        return self.result
-
-
 def open_dialog(
     qtbot: QtBot,
     existing: Connection | None = None,
-    secrets: Secrets | None = Secrets(),  # noqa: B008
-    unlock: Unlock | None = None,
+    secrets: Secrets = Secrets(),  # noqa: B008
     group: str = "",
 ) -> ConnectionEditDialog:
     dialog = ConnectionEditDialog(
         ["Müşteri A", "Müşteri A/İstanbul"],
         lambda: ["COM3"],
         secrets,
-        unlock or Unlock(),
         existing=existing,
         group=group,
     )
@@ -362,7 +348,6 @@ def test_cancel(qtbot: QtBot) -> None:
 
 def test_stored_passwords_are_shown_hidden(qtbot: QtBot) -> None:
     dialog = open_dialog(qtbot, SSH, SECRETS)
-    assert not visible(dialog, "unlock")
     show = child(dialog, QCheckBox, "show_secrets")
     assert show.text().replace("&", "") == "Şifreleri göster"
     for checked, mode in (
@@ -380,6 +365,15 @@ def test_stored_passwords_are_shown_hidden(qtbot: QtBot) -> None:
     ]
 
 
+def test_passwords_can_always_be_edited(qtbot: QtBot) -> None:
+    # The file is open while this dialog is used, so there is nothing to unlock here.
+    dialog = open_dialog(qtbot)
+    assert dialog.findChild(QPushButton, "unlock") is None
+    assert child(dialog, QCheckBox, "show_secrets").isEnabled()
+    for name in SECRET_FIELDS:
+        assert edit(dialog, name).isEnabled()
+
+
 def test_changing_one_password_keeps_the_others(qtbot: QtBot) -> None:
     dialog = open_dialog(qtbot, SSH, SECRETS)
     edit(dialog, "password").setText("new")
@@ -393,42 +387,6 @@ def test_removing_all_passwords(qtbot: QtBot) -> None:
         edit(dialog, name).clear()
     save(qtbot, dialog)
     assert dialog.result_secrets() == Secrets()  # not None: they must be deleted
-
-
-def test_locked_vault(qtbot: QtBot) -> None:
-    dialog = open_dialog(qtbot, SSH, None)
-    assert visible(dialog, "unlock")
-    assert child(dialog, QPushButton, "unlock").text().replace("&", "") == "Kilidi aç"
-    for name in SECRET_FIELDS:
-        assert not edit(dialog, name).isEnabled()
-    edit(dialog, "name").setText("New name")
-    assert save(qtbot, dialog).name == "New name"
-    assert dialog.result_secrets() is None  # the stored ones stay
-
-
-def test_unlock_loads_the_stored_passwords(qtbot: QtBot) -> None:
-    unlock = Unlock(None)
-    dialog = open_dialog(qtbot, SSH, None, unlock)
-    click(qtbot, dialog, "unlock")  # cancelled by the user
-    assert unlock.calls == 1
-    assert visible(dialog, "unlock")
-    assert not edit(dialog, "password").isEnabled()
-    unlock.result = SECRETS
-    click(qtbot, dialog, "unlock")
-    assert unlock.calls == 2
-    assert not visible(dialog, "unlock")
-    assert edit(dialog, "password").isEnabled()
-    # Without the stored values, saving a new password would delete the other two.
-    edit(dialog, "password").setText("new")
-    save(qtbot, dialog)
-    assert dialog.result_secrets() == Secrets("new", "Enable-Secret", "Key-Secret")
-
-
-def test_unlock_alone_changes_nothing(qtbot: QtBot) -> None:
-    dialog = open_dialog(qtbot, SSH, None, Unlock(SECRETS))
-    click(qtbot, dialog, "unlock")
-    save(qtbot, dialog)
-    assert dialog.result_secrets() is None
 
 
 @pytest.mark.parametrize("button", ["ok", "cancel"])

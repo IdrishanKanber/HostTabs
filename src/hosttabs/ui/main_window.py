@@ -350,7 +350,6 @@ class MainWindow(QMainWindow):
                 list(_paths(source.groups.tree())),
                 self._ports,
                 secrets or Secrets(),
-                lambda: None,
                 existing,
                 group,
                 self,

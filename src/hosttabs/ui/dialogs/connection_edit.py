@@ -43,8 +43,7 @@ class ConnectionEditDialog(QDialog):
         self,
         groups: list[str],
         ports: Callable[[], list[str]],
-        secrets: Secrets | None,
-        unlock: Callable[[], Secrets | None],
+        secrets: Secrets,
         existing: Connection | None = None,
         group: str = "",
         parent: QWidget | None = None,
@@ -52,7 +51,6 @@ class ConnectionEditDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Bağlantıyı düzenle" if existing else "Yeni bağlantı")
         self.resize(540, 630)
-        self._unlock = unlock
         self._changes: Secrets | None = None
         self._connection = existing or Connection(Connection.new_id(), "", Protocol.SSH, group)
         c = self._connection
@@ -123,7 +121,7 @@ class ConnectionEditDialog(QDialog):
         ok.setDefault(True)
         self._name.setFocus()
 
-    def _add_credentials(self, secrets: Secrets | None) -> None:
+    def _add_credentials(self, secrets: Secrets) -> None:
         self._password = _edit("password")
         self._enable = _edit("enable_secret")
         self._passphrase = _edit("key_passphrase")
@@ -132,9 +130,6 @@ class ConnectionEditDialog(QDialog):
         self._show.setObjectName("show_secrets")
         self._show.toggled.connect(self._show_secrets)
         self._show_secrets(False)
-        self._unlock_button = QPushButton("Kilidi aç")
-        self._unlock_button.setObjectName("unlock")
-        self._unlock_button.clicked.connect(self._load_secrets)
         self._key = _edit("ssh_key_path", self._connection.ssh_key_path)
         browse = QPushButton("Gözat")
         browse.setObjectName("browse_key")
@@ -147,11 +142,13 @@ class ConnectionEditDialog(QDialog):
         self._form.addRow("SSH anahtar dosyası", self._key_row)
         self._form.addRow("Anahtar parolası", self._passphrase)
         self._form.addRow(self._show)
-        self._form.addRow(self._unlock_button)
         self._enable_empty = True
         self._enable.textEdited.connect(self._enable_edited)
         self._enable.textChanged.connect(self._track_empty)
-        self._set_secrets(secrets)
+        self._stored: Secrets | None = secrets
+        self._password.setText(secrets.password or "")
+        self._enable.setText(secrets.enable_secret or "")
+        self._passphrase.setText(secrets.key_passphrase or "")
 
     def _enable_edited(self, text: str) -> None:
         if text and self._enable_empty:
@@ -163,22 +160,6 @@ class ConnectionEditDialog(QDialog):
     def _show_secrets(self, show: bool) -> None:
         for field in self._fields:
             field.setEchoMode(QLineEdit.EchoMode.Normal if show else QLineEdit.EchoMode.Password)
-
-    def _set_secrets(self, secrets: Secrets | None) -> None:
-        self._stored = secrets
-        self._unlock_button.setVisible(secrets is None)
-        self._show.setEnabled(secrets is not None)
-        for field in self._fields:
-            field.setEnabled(secrets is not None)
-        if secrets is not None:
-            self._password.setText(secrets.password or "")
-            self._enable.setText(secrets.enable_secret or "")
-            self._passphrase.setText(secrets.key_passphrase or "")
-
-    def _load_secrets(self) -> None:
-        secrets = self._unlock()
-        if secrets is not None:
-            self._set_secrets(secrets)
 
     def _browse(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "SSH anahtar dosyası seç")
@@ -236,13 +217,12 @@ class ConnectionEditDialog(QDialog):
                 QTimer.singleShot(0, self, lambda: self._scroll.ensureWidgetVisible(field))
             return
         self._connection = connection
-        if self._stored is not None:
-            current = Secrets(
-                self._password.text() or None,
-                self._enable.text() or None,
-                (self._passphrase.text() or None) if connection.protocol is Protocol.SSH else None,
-            )
-            self._changes = current if current != self._stored else None
+        current = Secrets(
+            self._password.text() or None,
+            self._enable.text() or None,
+            (self._passphrase.text() or None) if connection.protocol is Protocol.SSH else None,
+        )
+        self._changes = current if current != self._stored else None
         super().accept()
 
     def done(self, result: int) -> None:

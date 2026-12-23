@@ -166,6 +166,25 @@ def test_works_with_the_connection_service(file: EncryptedFile, path: Path) -> N
     assert again.get("c1") is None
 
 
+def test_connection_service_changes_nothing_while_locked(file: EncryptedFile, path: Path) -> None:
+    service = ConnectionService(file, file)
+    service.add(SW1, S1)
+    raw = path.read_bytes()
+    file.lock()
+    for change in (
+        lambda: service.add(COM),
+        lambda: service.add(COM, S1),
+        lambda: service.update(replace(SW1, name="x")),
+        lambda: service.update(SW1, Secrets()),
+        lambda: service.delete("c1"),
+        lambda: service.duplicate("c1"),
+    ):
+        with pytest.raises(VaultLocked):
+            change()
+        assert path.read_bytes() == raw
+        assert service.library().connections == (SW1,)
+
+
 # --- password ---
 
 

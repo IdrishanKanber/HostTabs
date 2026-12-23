@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from hosttabs.application.ports import ConnectionRepository, SecretVault
-from hosttabs.domain.errors import ValidationError, VaultLocked
+from hosttabs.domain.errors import ValidationError
 from hosttabs.domain.groups import is_same_or_inside
 from hosttabs.domain.models import Connection, Library, Secrets
 from hosttabs.domain.validation import validate_connection
@@ -14,7 +14,6 @@ class ConnectionService:
         self._repo = repo
         self._vault = vault
         self._library: Library | None = None
-        self.pending_secret_deletes: set[str] = set()
 
     def library(self) -> Library:
         if self._library is None:
@@ -46,15 +45,12 @@ class ConnectionService:
         if old_group and not any(is_same_or_inside(c.group, old_group) for c in connections):
             groups.add(old_group)
 
-        if secrets is not None and not secrets.is_empty() and not self._vault.is_unlocked():
-            raise VaultLocked("Kasa kilitli")
         self.replace_library(Library(connections, tuple(sorted(groups))))
         if current is not None and secrets is not None:
             if secrets.is_empty():
-                self._delete_secrets(current.id)
+                self._vault.delete(current.id)
             else:
                 self._vault.put(current.id, secrets)
-                self.pending_secret_deletes.discard(current.id)
 
     def add(self, c: Connection, secrets: Secrets | None = None) -> None:
         connections = self.library().connections
@@ -71,23 +67,12 @@ class ConnectionService:
         old = self.get(id)
         remaining = tuple(c for c in self.library().connections if c.id != id)
         self._save_change(remaining, old.group)
-        self._delete_secrets(id)
-
-    def _delete_secrets(self, id: str) -> None:
-        self.pending_secret_deletes.add(id)
-        if self._vault.is_unlocked():
-            self._vault.delete(id)
-            self.pending_secret_deletes.discard(id)
-
-    def flush_pending_deletes(self) -> None:
-        for id in self.pending_secret_deletes.copy():
-            self._vault.delete(id)
-            self.pending_secret_deletes.remove(id)
+        self._vault.delete(id)
 
     def duplicate(self, id: str) -> Connection:
         original = self.get(id)
         copy = replace(original, id=Connection.new_id(), name=f"{original.name} (kopya)")
-        self.add(copy, self.secrets_for(id) if self._vault.is_unlocked() else None)
+        self.add(copy, self.secrets_for(id))
         return copy
 
     def secrets_for(self, id: str) -> Secrets | None:

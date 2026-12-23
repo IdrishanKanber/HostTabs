@@ -5,7 +5,7 @@ import dataclasses
 import pytest
 
 from hosttabs.application.connection_service import ConnectionService
-from hosttabs.domain.errors import ValidationError, VaultLocked
+from hosttabs.domain.errors import StorageError, ValidationError, VaultLocked
 from hosttabs.domain.models import Connection, Library, Protocol, Secrets
 from tests.fakes import FakeRepository, FakeVault
 
@@ -14,11 +14,9 @@ SW2 = Connection(id="c2", name="SW2", protocol=Protocol.TELNET, host="10.0.0.2",
 PW = Secrets(password="Sw1tch-ğ")
 
 
-def make(
-    lib: Library | None = None, unlocked: bool = True
-) -> tuple[ConnectionService, FakeRepository, FakeVault]:
+def make(lib: Library | None = None) -> tuple[ConnectionService, FakeRepository, FakeVault]:
     repo = FakeRepository(lib)
-    vault = FakeVault(master="master-pass", unlocked=unlocked)
+    vault = FakeVault(master="master-pass", unlocked=True)
     return ConnectionService(repo, vault), repo, vault
 
 
@@ -36,20 +34,6 @@ def test_add_and_get_with_secrets() -> None:
     assert repo.library.connections == (SW1,)
     assert repo.saves == 1
     assert vault.data["c1"] == PW
-
-
-def test_add_without_secrets_while_locked() -> None:
-    svc, repo, _ = make(unlocked=False)
-    svc.add(SW1)
-    assert repo.library.connections == (SW1,)
-
-
-def test_add_with_secrets_while_locked_saves_nothing() -> None:
-    svc, repo, _ = make(unlocked=False)
-    with pytest.raises(VaultLocked):
-        svc.add(SW1, PW)
-    assert repo.saves == 0
-    assert svc.library().connections == ()
 
 
 def test_add_invalid_saves_nothing() -> None:
@@ -88,13 +72,20 @@ def test_update_replaces_secrets() -> None:
     assert vault.data["c1"] == Secrets(password="new")
 
 
+def test_update_with_empty_secrets_deletes_them() -> None:
+    svc, _, vault = make()
+    svc.add(SW1, PW)
+    svc.update(SW1, Secrets())
+    assert "c1" not in vault.data
+
+
 def test_update_missing() -> None:
     svc, _, _ = make()
     with pytest.raises(KeyError):
         svc.update(SW1)
 
 
-def test_delete_unlocked_removes_secrets() -> None:
+def test_delete_removes_secrets() -> None:
     svc, repo, vault = make()
     svc.add(SW1, PW)
     svc.delete("c1")
@@ -102,17 +93,18 @@ def test_delete_unlocked_removes_secrets() -> None:
     assert "c1" not in vault.data
 
 
-def test_delete_locked_is_flushed_later() -> None:
+def test_failed_delete_keeps_the_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     svc, repo, vault = make()
     svc.add(SW1, PW)
-    vault.lock()
-    svc.delete("c1")
-    assert repo.library.connections == ()
-    assert svc.pending_secret_deletes == {"c1"}
-    vault.unlock("master-pass")
-    svc.flush_pending_deletes()
-    assert "c1" not in vault.data
-    assert svc.pending_secret_deletes == set()
+
+    def fail(library: Library) -> None:
+        raise StorageError("Dosya yazılamadı")
+
+    monkeypatch.setattr(repo, "save", fail)
+    with pytest.raises(StorageError):
+        svc.delete("c1")
+    assert svc.library().connections == (SW1,)
+    assert vault.data["c1"] == PW
 
 
 def test_duplicate() -> None:
@@ -126,13 +118,20 @@ def test_duplicate() -> None:
     assert vault.data[copy.id] == PW
 
 
-def test_duplicate_while_locked_has_no_secrets() -> None:
-    svc, _, vault = make()
+def test_duplicate_while_locked_saves_nothing() -> None:
+    svc, repo, vault = make()
     svc.add(SW1, PW)
     vault.lock()
-    copy = svc.duplicate("c1")
-    vault.unlock("master-pass")
-    assert copy.id not in vault.data
+    with pytest.raises(VaultLocked):
+        svc.duplicate("c1")  # a copy without its passwords would go unnoticed
+    assert repo.library.connections == (SW1,)
+
+
+def test_no_postponed_deletes() -> None:
+    # Connections and passwords are in the same file: both are deleted at once or not at all.
+    svc, _, _ = make()
+    assert not hasattr(svc, "pending_secret_deletes")
+    assert not hasattr(svc, "flush_pending_deletes")
 
 
 def test_secrets_for() -> None:
