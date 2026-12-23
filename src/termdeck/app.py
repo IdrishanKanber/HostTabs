@@ -85,12 +85,15 @@ def _thread_error(args: threading.ExceptHookArgs) -> None:
     _log_exception(args.exc_type, args.exc_value, args.exc_traceback)
 
 
-def run() -> int:
-    app = cast(QApplication, QApplication.instance() or QApplication(sys.argv))
+def install_translation(app: QApplication) -> bool:
     translator = QTranslator(app)
     translations = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
-    if translator.load("qtbase_tr", translations):
-        app.installTranslator(translator)
+    return translator.load("qtbase_tr", translations) and app.installTranslator(translator)
+
+
+def run() -> int:
+    app = cast(QApplication, QApplication.instance() or QApplication(sys.argv))
+    install_translation(app)
     try:
         folder = ensure_dir(data_dir())
         lock = QLockFile(str(folder / "termdeck.lock"))

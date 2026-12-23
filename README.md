@@ -1,5 +1,48 @@
 # TermDeck
 
-TermDeck, ağ cihazlarına yapılan SSH, Telnet ve seri bağlantıları sekmelerde yönetmek için geliştirilen bir masaüstü uygulamasıdır.
+TermDeck, ağ cihazlarına SSH, Telnet ve seri port üzerinden bağlanmanızı sağlar. Bağlantıları gruplara ayırabilir ve birden fazla oturumu sekmelerde yönetebilirsiniz.
 
-Python 3.11 veya üzeri bir sanal ortamda `pip install -e ".[dev]"` ile kurulumu yapın ve testleri `pytest` ile çalıştırın.
+## İndirme
+
+[GitHub Releases](https://github.com/IdrishanKanber/TermDeck/releases) sayfasından işletim sisteminize uygun paketi indirin.
+
+- **Windows x64** — `TermDeck-windows-x64.exe` imzasızdır. Dosyanın kaynağına güveniyorsanız SmartScreen uyarısında “Ek bilgi” → “Yine de çalıştır” seçeneklerini kullanın.
+- **macOS (yalnızca Apple Silicon)** — `TermDeck-macos-arm64.zip` arşivini açın ve TermDeck’i Uygulamalar klasörüne taşıyın. İlk açılış engellenirse Sistem Ayarları → Gizlilik ve Güvenlik → “Yine de Aç” yolunu izleyin.
+- **Linux x64** — `TermDeck-linux-x64.tar.gz` için glibc 2.35 veya üzeri gerekir (örneğin Ubuntu 22.04). İndirdiğiniz klasörde şu komutları çalıştırın.
+
+```bash
+tar -xzf TermDeck-linux-x64.tar.gz
+./TermDeck
+```
+
+Linux’ta seri port erişimi için `sudo usermod -aG dialout $USER` ile kullanıcıyı `dialout` grubuna ekleyin. Oturumu kapatıp yeniden açın.
+
+## Dosyalar ve parola
+
+Bağlantılar, parolalar ve SSH sunucu anahtarları yalnızca şifreli `.termdeck` dosyalarında saklanır. Her dosyanın kendi parolası vardır. **Unutulan parola kurtarılamaz.** Parolanızı güvenli bir yerde saklayın ve dosyanızı yedekleyin. TermDeck dosya adlarını ve klasör yollarını düz metin olarak hatırlar.
+
+## Geliştirme
+
+Python 3.11 veya üzeriyle proje klasöründe sanal ortam oluşturun. Windows PowerShell’de etkinleştirme komutu olarak `.venv\Scripts\Activate.ps1` kullanın.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+python -m termdeck
+pytest
+pyinstaller termdeck.spec
+```
+
+## Yeni sürüm
+
+`pyproject.toml`, `src/termdeck/__init__.py`, `tests/test_smoke.py` ve `tests/test_app.py` içindeki sürüm numarasını güncelleyin. Değişiklikleri commit edip GitHub’a gönderin. Ardından sürüme uygun etiketi oluşturup gönderin. Örneğin 0.1.0 için aşağıdaki komutları kullanın.
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Üç platformun derleme ve testleri geçince GitHub Actions paketleri yayımlar. Yayımlamadan denemek için GitHub → Actions → Release → “Run workflow” yolunu izleyin.
+
+Paketler LGPLv3 lisanslı Qt ve PySide6 içerir.
