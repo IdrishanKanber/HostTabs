@@ -7,7 +7,7 @@ import hosttabs
 
 
 def test_version() -> None:
-    assert hosttabs.__version__ == "0.1.0"
+    assert hosttabs.__version__ == "0.1.1"
 
 
 def test_cli_version() -> None:
@@ -18,4 +18,4 @@ def test_cli_version() -> None:
         timeout=60,
     )
     assert result.returncode == 0
-    assert result.stdout.strip() == "HostTabs 0.1.0"
+    assert result.stdout.strip() == "HostTabs 0.1.1"

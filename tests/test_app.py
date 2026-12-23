@@ -323,4 +323,4 @@ def test_version_does_not_need_qt() -> None:
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=60
     )
-    assert result.stdout.split() == ["HostTabs", "0.1.0", "False"]
+    assert result.stdout.split() == ["HostTabs", "0.1.1", "False"]

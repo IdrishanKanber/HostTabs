@@ -4,7 +4,7 @@ HostTabs, ağ cihazlarına SSH, Telnet ve seri port üzerinden bağlanmanızı s
 
 ## İndirme
 
-[GitHub Releases](https://github.com/IdrishanKanber/TermDeck/releases) sayfasından işletim sisteminize uygun paketi indirin.
+[GitHub Releases](https://github.com/IdrishanKanber/HostTabs/releases) sayfasından işletim sisteminize uygun paketi indirin.
 
 - **Windows x64** — `HostTabs-windows-x64.exe` imzasızdır. Dosyanın kaynağına güveniyorsanız SmartScreen uyarısında “Ek bilgi” → “Yine de çalıştır” seçeneklerini kullanın.
 - **macOS 14 veya üzeri** — Apple Silicon (M serisi) için `HostTabs-macos-arm64.zip`, Intel işlemci için `HostTabs-macos-x64.zip` arşivini açın ve HostTabs’i Uygulamalar klasörüne taşıyın. İlk açılış engellenirse Sistem Ayarları → Gizlilik ve Güvenlik → “Yine de Aç” yolunu izleyin.
@@ -44,11 +44,11 @@ pyinstaller hosttabs.spec
 
 ## Yeni sürüm
 
-`pyproject.toml`, `src/hosttabs/__init__.py`, `tests/test_smoke.py` ve `tests/test_app.py` içindeki sürüm numarasını güncelleyin. Değişiklikleri commit edip GitHub’a gönderin. Ardından sürüme uygun etiketi oluşturup gönderin. Örneğin 0.1.0 için aşağıdaki komutları kullanın.
+`pyproject.toml`, `src/hosttabs/__init__.py`, `tests/test_smoke.py` ve `tests/test_app.py` içindeki sürüm numarasını güncelleyin. Değişiklikleri commit edip GitHub’a gönderin. Ardından sürüme uygun etiketi oluşturup gönderin. Örneğin 0.1.1 için aşağıdaki komutları kullanın.
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
 
 Bütün paketlerin derleme ve testleri geçince GitHub Actions paketleri yayımlar. Yayımlamadan denemek için GitHub → Actions → Release → “Run workflow” yolunu izleyin.
