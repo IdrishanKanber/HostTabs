@@ -13,7 +13,7 @@ from hosttabs import __version__
 def _check() -> None:
     from PySide6.QtWidgets import QApplication
 
-    from hosttabs.app import build_main_window, install_translation
+    from hosttabs.app import build_main_window, install_icon, install_translation
     from hosttabs.domain.models import Connection, Library, Protocol, Secrets
     from hosttabs.infrastructure.encrypted_file import EncryptedFile
     from hosttabs.infrastructure.transports.serial_port import list_serial_ports
@@ -21,6 +21,8 @@ def _check() -> None:
     app = cast(QApplication, QApplication.instance() or QApplication([]))
     if not install_translation(app):
         raise RuntimeError("Qt Türkçe çevirisi yüklenemedi")
+    if not install_icon(app):
+        raise RuntimeError("Program simgesi yüklenemedi")
     list_serial_ports()
     root = logging.getLogger()
     before = set(root.handlers)

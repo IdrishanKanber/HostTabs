@@ -79,7 +79,7 @@ jobs:
           case "$RUNNER_OS" in
             Windows) cp dist/HostTabs.exe "release/${{ matrix.file }}" ;;
             macOS) ditto -c -k --keepParent dist/HostTabs.app "release/${{ matrix.file }}" ;;
-            Linux) tar -czf "release/${{ matrix.file }}" -C dist HostTabs ;;
+            Linux) tar -czf "release/${{ matrix.file }}" -C dist HostTabs -C ../linux hosttabs.desktop hosttabs.png ;;
           esac
 
       - uses: actions/upload-artifact@v7

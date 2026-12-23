@@ -12,6 +12,7 @@ from types import TracebackType
 from typing import cast
 
 from PySide6.QtCore import QLibraryInfo, QLockFile, QSettings, QTranslator
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from hosttabs import __version__
@@ -91,9 +92,18 @@ def install_translation(app: QApplication) -> bool:
     return translator.load("qtbase_tr", translations) and app.installTranslator(translator)
 
 
+def install_icon(app: QApplication) -> bool:
+    app.setDesktopFileName("hosttabs")  # Wayland takes the icon from hosttabs.desktop
+    icon = QIcon(str(Path(__file__).with_name("icon.ico")))
+    if sys.platform != "darwin":  # the .app has its own icon, drawn for the Dock
+        app.setWindowIcon(icon)
+    return not icon.pixmap(32, 32).isNull()
+
+
 def run() -> int:
     app = cast(QApplication, QApplication.instance() or QApplication(sys.argv))
     install_translation(app)
+    install_icon(app)
     try:
         folder = data_dir()
         copy_old_settings(folder)

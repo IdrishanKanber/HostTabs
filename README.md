@@ -15,6 +15,14 @@ tar -xzf HostTabs-linux-x64.tar.gz
 ./HostTabs
 ```
 
+Uygulama menüsünde ve dock’ta kendi simgesiyle görünmesi için aynı klasörde şunları da çalıştırın, sonra oturumu kapatıp açın.
+
+```bash
+install -Dm755 HostTabs ~/.local/bin/HostTabs
+install -Dm644 hosttabs.desktop ~/.local/share/applications/hosttabs.desktop
+install -Dm644 hosttabs.png ~/.local/share/icons/hicolor/256x256/apps/hosttabs.png
+```
+
 Linux’ta seri port erişimi için `sudo usermod -aG dialout $USER` ile kullanıcıyı `dialout` grubuna ekleyin. Oturumu kapatıp yeniden açın.
 
 ## Dosyalar ve parola

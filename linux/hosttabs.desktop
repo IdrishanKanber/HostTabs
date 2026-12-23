@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=HostTabs
+Comment=SSH, Telnet ve seri port bağlantıları
+Exec=HostTabs
+Icon=hosttabs
+Terminal=false
+Categories=Network;RemoteAccess;
+StartupWMClass=hosttabs

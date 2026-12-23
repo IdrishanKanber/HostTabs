@@ -278,6 +278,20 @@ def test_first_start_takes_over_the_old_settings(tmp_path: Path) -> None:
     assert (tmp_path / "hosttabs" / "settings.json").is_file()
 
 
+def test_program_icon(tmp_path: Path) -> None:
+    result = run_program(
+        tmp_path,
+        """
+main([])
+color = qt.windowIcon().pixmap(32, 32).toImage().pixelColor(16, 0).name()
+print(qt.desktopFileName(), color)
+""",
+    )
+    # On macOS the icon belongs to the .app; the desktop file has the same name on Linux.
+    color = "#000000" if sys.platform == "darwin" else "#101211"
+    assert result.stdout.split() == ["hosttabs", color], result.stderr
+
+
 def test_second_instance_is_refused(tmp_path: Path) -> None:
     # Two programs would overwrite each other's connections and passwords.
     result = run_program(

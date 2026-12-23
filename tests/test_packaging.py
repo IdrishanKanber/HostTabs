@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import configparser
 import os
 import subprocess
 import sys
@@ -8,11 +9,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from PySide6.QtGui import QImageReader
 
 import hosttabs
 
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = ROOT / "hosttabs.spec"
+PACKAGE = ROOT / "src" / "hosttabs"
 
 
 def test_version_is_the_same_everywhere() -> None:
@@ -90,6 +93,43 @@ def test_mac_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert "yerel ağ" in bundle.options["info_plist"]["NSLocalNetworkUsageDescription"]
 
 
+def test_icon(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    for platform in ("win32", "linux", "darwin"):
+        steps = run_spec(monkeypatch, tmp_path, platform)
+        # The running program looks for the icon next to app.py.
+        [(source, folder)] = steps["Analysis"].options["datas"]
+        assert Path(source).samefile(PACKAGE / "icon.ico")
+        assert folder == "hosttabs"
+        if platform == "win32":
+            assert Path(steps["EXE"].options["icon"]).samefile(PACKAGE / "icon.ico")
+        if platform == "darwin":
+            assert Path(steps["BUNDLE"].options["icon"]).samefile(PACKAGE / "icon.icns")
+
+
+def test_icon_sizes() -> None:
+    ico = QImageReader(str(PACKAGE / "icon.ico"))
+    sizes = []
+    for index in range(ico.imageCount()):
+        assert ico.jumpToImage(index)
+        image = ico.read()
+        assert image.pixelColor(0, 0).alpha() == 0  # round corners
+        assert image.pixelColor(image.width() // 2, 0).alpha() == 255
+        sizes.append(image.width())
+    assert sizes == [16, 32, 48, 64, 128, 256]
+    icns = (PACKAGE / "icon.icns").read_bytes()
+    assert icns[:4] == b"icns"
+    assert int.from_bytes(icns[4:8]) == len(icns)
+
+
+def test_linux_desktop_file() -> None:
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.optionxform = str  # type: ignore[assignment,method-assign]
+    parser.read(ROOT / "linux" / "hosttabs.desktop", encoding="utf-8")
+    entry = parser["Desktop Entry"]
+    assert entry["Exec"] == "HostTabs"
+    assert (ROOT / "linux" / f"{entry['Icon']}.png").is_file()
+
+
 # --- hosttabs --self-test REPORT ---
 
 
@@ -137,6 +177,10 @@ BROKEN = {
     "translation": """
 from PySide6.QtCore import QTranslator
 QTranslator.load = lambda *args: False
+""",
+    "icon": """
+from PySide6.QtGui import QIcon, QPixmap
+QIcon.pixmap = lambda *args: QPixmap()
 """,
     "encryption": """
 from hosttabs.infrastructure.encrypted_file import EncryptedFile
