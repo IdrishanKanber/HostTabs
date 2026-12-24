@@ -25,6 +25,10 @@ install -Dm644 hosttabs.png ~/.local/share/icons/hicolor/256x256/apps/hosttabs.p
 
 Linux’ta seri port erişimi için `sudo usermod -aG dialout $USER` ile kullanıcıyı `dialout` grubuna ekleyin. Oturumu kapatıp yeniden açın.
 
+## Hızlı bağlantı
+
+Dosya oluşturmadan bağlanmak için ana penceredeki “Hızlı bağlantı” formuna adresi yazın. Sekme açıkken aynı form araç çubuğundaki “Hızlı bağlantı” düğmesiyle açılır. Hızlı bağlantının adresi, kullanıcı adı, parolası ve SSH sunucu anahtarı diske yazılmaz. Cihazı saklamak isterseniz sekmesine sağ tıklayıp “Dosyaya kaydet…” seçeneğini kullanın.
+
 ## Dosyalar ve parola
 
 Bağlantılar, parolalar ve SSH sunucu anahtarları yalnızca şifreli `.hosttabs` dosyalarında saklanır. Her dosyanın kendi parolası vardır. **Unutulan parola kurtarılamaz.** Parolanızı güvenli bir yerde saklayın ve dosyanızı yedekleyin. Programın eski adı olan TermDeck ile oluşturulan `.termdeck` dosyaları da açılır. HostTabs dosya adlarını ve klasör yollarını düz metin olarak hatırlar.
