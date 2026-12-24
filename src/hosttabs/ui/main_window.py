@@ -19,9 +19,11 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QSizePolicy,
     QSplitter,
+    QStackedWidget,
     QWidget,
 )
 
+from hosttabs.application.memory_host_keys import MemoryHostKeys
 from hosttabs.application.ports import HostKeyStore, SettingsRepository, TerminalEmulator
 from hosttabs.application.session import Session
 from hosttabs.application.workspace import OpenFile, Workspace
@@ -34,6 +36,7 @@ from hosttabs.ui.dialogs.connection_edit import ConnectionEditDialog
 from hosttabs.ui.dialogs.settings import SettingsDialog
 from hosttabs.ui.dialogs.unlock import UnlockDialog
 from hosttabs.ui.login_prompt import LoginPrompt
+from hosttabs.ui.quick_connect import QuickConnectDialog, QuickConnectForm
 from hosttabs.ui.session_tab import SessionTab
 from hosttabs.ui.tabs import SessionTabs
 
@@ -83,7 +86,14 @@ class MainWindow(QMainWindow):
         self._tree = tree = ConnectionTree()
         self._tabs = SessionTabs()
         self._split.addWidget(tree)
-        self._split.addWidget(self._tabs)
+        self._quick_keys = MemoryHostKeys()
+        self._quick = QuickConnectForm(self._ports)
+        self._quick.connect_requested.connect(self._connect_quick)
+        self._stack = QStackedWidget()
+        self._stack.addWidget(self._quick)
+        self._stack.addWidget(self._tabs)
+        self._tabs.currentChanged.connect(self._tab_changed)
+        self._split.addWidget(self._stack)
         self._split.setStretchFactor(1, 1)
         self.setCentralWidget(self._split)
         geometry = window_state.value("geometry")
@@ -108,6 +118,7 @@ class MainWindow(QMainWindow):
         action("new_connection", "+ Bağlantı", lambda: self._new_item(False))
         action("new_group", "+ Grup", lambda: self._new_item(True))
         action("connect", "Bağlan", self._connect_selected)
+        action("quick_connect", "Hızlı bağlantı", self._quick_connect)
         self._lock = action("lock", "Kilitle", workspace.lock_all)
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -218,7 +229,9 @@ class MainWindow(QMainWindow):
         suffix = f" ({locked} kilitli)" if locked else ""
         text = f"{len(files)} dosya{suffix} · {self._tabs.connected_count()} oturum bağlı"
         self._status.setText(
-            text if files else "Başlamak için yeni bir dosya oluşturun veya bir dosya açın"
+            text
+            if files or self._tabs.connected_count()
+            else "Başlamak için yeni bir dosya oluşturun veya bir dosya açın"
         )
         self._tree.set_connected(self._tabs.connected_ids())
 
@@ -323,9 +336,7 @@ class MainWindow(QMainWindow):
                     return True
                 return False
 
-            prompt = LoginPrompt(self, save)
-
-            def session(data: _Data, state: _State) -> Session:
+            def resolve() -> tuple[HostKeyStore, Connection, Secrets | None]:
                 nonlocal source
                 source = self._workspace.open(Path(file))
                 if not self._unlock(source):
@@ -334,29 +345,73 @@ class MainWindow(QMainWindow):
                     current = source.connections.get(key)
                 except KeyError:
                     current = original
-                current, credentials = prompt.complete(current, source.connections.secrets_for(key))
-                return self._make_session(source.host_keys, current, credentials, data, state)
+                return source.host_keys, current, source.connections.secrets_for(key)
 
-            tab = SessionTab(
+            self._open_session(
                 original,
-                session,
-                lambda cols, rows: self._make_emulator(cols, rows, self._settings.scrollback_lines),
-                self._settings,
+                file,
+                resolve,
                 lambda host, port: source.host_keys.forget(host, port),
+                save,
             )
 
-            def retry() -> None:
-                prompt.refused()
-                tab.start()
+    def _tab_changed(self, index: int) -> None:
+        if index < 0:
+            self._stack.setCurrentWidget(self._quick)
 
-            def state_changed(state: SessionState) -> None:
-                if tab.is_connected():
-                    prompt.connected()
+    def _quick_connect(self) -> None:
+        if not self._tabs.count():
+            self._quick.focus_address()
+            return
+        dialog = QuickConnectDialog(self._ports, self)
+        if _accepted(dialog):
+            self._connect_quick(dialog.result_connection())
 
-            tab.login_refused.connect(retry)
-            tab.state_changed.connect(state_changed)
-            self._tabs.open_tab(original, tab, file)
+    def _connect_quick(self, connection: Connection) -> None:
+        self._open_session(
+            connection,
+            None,
+            lambda: (self._quick_keys, connection, None),
+            self._quick_keys.forget,
+            None,
+        )
+
+    def _open_session(
+        self,
+        original: Connection,
+        file: str | None,
+        resolve: Callable[[], tuple[HostKeyStore, Connection, Secrets | None]],
+        forget: Callable[[str, int], None],
+        save: Callable[[str, str], bool] | None,
+    ) -> None:
+        prompt = LoginPrompt(self, save)
+
+        def session(data: _Data, state: _State) -> Session:
+            keys, current, stored = resolve()
+            current, credentials = prompt.complete(current, stored)
+            return self._make_session(keys, current, credentials, data, state)
+
+        tab = SessionTab(
+            original,
+            session,
+            lambda cols, rows: self._make_emulator(cols, rows, self._settings.scrollback_lines),
+            self._settings,
+            forget,
+        )
+
+        def retry() -> None:
+            prompt.refused()
             tab.start()
+
+        def state_changed(state: SessionState) -> None:
+            if tab.is_connected():
+                prompt.connected()
+
+        tab.login_refused.connect(retry)
+        tab.state_changed.connect(state_changed)
+        self._stack.setCurrentWidget(self._tabs)
+        self._tabs.open_tab(original, tab, file)
+        tab.start()
 
     def _change(
         self,

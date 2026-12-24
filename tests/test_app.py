@@ -18,7 +18,15 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 import paramiko
 import pytest
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QCheckBox, QDialog, QFileDialog, QLabel, QLineEdit, QPushButton
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QFileDialog,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+)
 from pytestqt.qtbot import QtBot
 
 import hosttabs.app as app
@@ -28,6 +36,7 @@ from hosttabs.ui.connection_tree import ConnectionTree
 from hosttabs.ui.dialogs.connection_edit import ConnectionEditDialog
 from hosttabs.ui.dialogs.credentials import CredentialsDialog
 from hosttabs.ui.dialogs.unlock import UnlockDialog
+from hosttabs.ui.quick_connect import QuickConnectForm
 from hosttabs.ui.tabs import SessionTabs
 from hosttabs.ui.terminal_widget import TerminalWidget
 from tests.ssh_server import HOST, PASSWORD, SshTestServer, ed25519_pem, load_ed25519
@@ -245,6 +254,57 @@ def test_login_window(
     [saved] = store.load().connections
     assert saved.username == USER
     assert store.get(saved.id) == Secrets(password=PASSWORD)
+
+
+def test_quick_connect_writes_nothing(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Two SSH sessions without a file. Nothing about the device may reach the disk."""
+    asked: list[tuple[str, int]] = []
+
+    def ask(parent: object, host: str, port: int, key: HostKey) -> bool:
+        asked.append((host, port))
+        return True
+
+    home, path = tmp_path / "home", tmp_path / "a.hosttabs"
+    key = load_ed25519(ed25519_pem())
+    connect = socket.create_connection
+    monkeypatch.setattr(app, "ask_unknown_host_key", ask)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(path), ""))
+    monkeypatch.setattr(UnlockDialog, "exec", fill(password=MASTER, repeat=MASTER))
+    monkeypatch.setattr(CredentialsDialog, "exec", fill(username=USER, password=PASSWORD))
+    program = Program(qtbot, home)
+    program.click("new_file")  # open and unlocked, but not used
+    before = path.read_bytes()
+    for _ in range(2):
+        with SshTestServer([key]) as server:
+            port = server.port
+            monkeypatch.setattr(
+                "hosttabs.infrastructure.transports.ssh.socket.create_connection",
+                lambda address, timeout, port=port: connect((HOST, port), timeout),
+            )
+            form = program.window.findChild(QuickConnectForm)
+            assert form is not None
+            protocol = form.findChild(QComboBox, "quick_protocol")
+            address = form.findChild(QLineEdit, "quick_host")
+            ok = form.findChild(QPushButton, "quick_ok")
+            assert protocol is not None
+            assert address is not None
+            assert ok is not None
+            assert protocol.currentText() == "SSH"
+            address.setText(HOST)
+            ok.click()
+            qtbot.waitUntil(lambda: program.tabs.connected_count() == 1, timeout=10000)
+            program.tabs.close_all()
+    assert asked == [(HOST, 22)]  # remembered until the program ends
+    program.window.close()
+
+    assert path.read_bytes() == before
+    files = plain_files(home)
+    assert files.keys() == {"hosttabs.log", "window.ini"}
+    for name, data in files.items():
+        assert_hidden(data, name)
+    assert_hidden(caplog.text.encode(), "log")
 
 
 @pytest.mark.parametrize(

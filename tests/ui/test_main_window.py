@@ -10,6 +10,7 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QComboBox,
     QDialog,
     QFileDialog,
     QInputDialog,
@@ -18,10 +19,12 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSplitter,
+    QWidget,
 )
 from pytestqt.qtbot import QtBot
 
 import hosttabs.ui.main_window as module
+from hosttabs.application.memory_host_keys import MemoryHostKeys
 from hosttabs.application.ports import HostKeyStore
 from hosttabs.application.workspace import OpenFile, Workspace
 from hosttabs.domain.errors import (
@@ -47,6 +50,7 @@ from hosttabs.ui.dialogs.credentials import CredentialsDialog
 from hosttabs.ui.dialogs.settings import SettingsDialog
 from hosttabs.ui.dialogs.unlock import UnlockDialog
 from hosttabs.ui.main_window import MainWindow
+from hosttabs.ui.quick_connect import QuickConnectDialog, QuickConnectForm
 from hosttabs.ui.session_tab import SessionTab
 from hosttabs.ui.tabs import SessionTabs
 from hosttabs.ui.terminal_widget import TerminalWidget
@@ -130,6 +134,7 @@ class Bench:
             ChangePasswordDialog,
             ConnectionEditDialog,
             CredentialsDialog,
+            QuickConnectDialog,
             SettingsDialog,
         ):
             self.script(dialog)
@@ -228,6 +233,27 @@ class Bench:
         return found
 
     @property
+    def form(self) -> QuickConnectForm:
+        """The form in the empty area, not the one in the dialog."""
+        [found] = [
+            form
+            for form in self.window.findChildren(QuickConnectForm)
+            if form.window() is self.window
+        ]
+        return found
+
+    def quick(self, host: str, protocol: str = "SSH", port: str = "") -> FakeSession:
+        """Uses the form if it is visible, otherwise the button and its window."""
+        count = len(self.sessions)
+        if self.form.isVisible():
+            enter(self.form, host, protocol, port)
+        else:
+            self.script(QuickConnectDialog, lambda dialog: enter(dialog, host, protocol, port))
+            self.action("quick_connect").trigger()
+        assert len(self.sessions) == count + 1
+        return self.sessions[-1]
+
+    @property
     def tab(self) -> SessionTab:
         found = self.tabs.currentWidget()
         assert isinstance(found, SessionTab)
@@ -321,6 +347,21 @@ def save(**values: str) -> Callable[[QDialog], None]:
     return step
 
 
+def enter(parent: QWidget, host: str, protocol: str = "SSH", port: str = "") -> None:
+    box = parent.findChild(QComboBox, "quick_protocol")
+    address = parent.findChild(QLineEdit, "quick_host")
+    number = parent.findChild(QLineEdit, "quick_port")
+    ok = parent.findChild(QPushButton, "quick_ok")
+    assert box is not None
+    assert address is not None
+    assert number is not None
+    assert ok is not None
+    box.setCurrentText(protocol)
+    address.setText(host)
+    number.setText(port)
+    ok.click()
+
+
 def cancel(dialog: QDialog) -> None:
     dialog.reject()
 
@@ -344,6 +385,7 @@ def test_toolbar(started: Bench) -> None:
         "new_connection": "+ Bağlantı",
         "new_group": "+ Grup",
         "connect": "Bağlan",
+        "quick_connect": "Hızlı bağlantı",
         "lock": "Kilitle",
         "settings": "Ayarlar",
     }
@@ -787,6 +829,147 @@ def test_closed_tab_saves_nothing(started: Bench) -> None:
     session.on_state(S.CONNECTED, None)
     started.qtbot.wait(50)
     assert started.disk[started.work].data["ssh"] == PW
+
+
+# --- quick connect ---
+
+ROOT = save(username="root", password="typed")
+
+
+def test_form_fills_the_empty_area(empty: Bench) -> None:
+    assert empty.form.isVisible()
+    assert not empty.tabs.isVisible()
+    empty.quick("10.9.9.9", "Telnet")
+    assert not empty.form.isVisible()
+    assert empty.tabs.isVisible()
+    assert empty.window.focusWidget() is empty.tab.findChild(TerminalWidget)  # ready to type
+    empty.tabs.close_tab(0)
+    assert empty.form.isVisible()
+    assert not empty.tabs.isVisible()
+
+
+def test_quick_ssh_without_a_file(empty: Bench) -> None:
+    visible: list[bool] = []
+
+    def step(dialog: QDialog) -> None:
+        visible.append(empty.tabs.isVisible())
+        assert dialog.findChild(QCheckBox, "save") is None  # there is no file
+        ROOT(dialog)
+
+    empty.script(CredentialsDialog, step)
+    session = empty.quick("10.9.9.9", port="2222")
+    assert visible == [True]  # the tab is already there
+    connection = session.connection
+    assert (connection.host, connection.port, connection.username) == ("10.9.9.9", 2222, "root")
+    assert session.secrets == Secrets(password="typed")
+    assert isinstance(session.host_keys, MemoryHostKeys)
+    assert empty.tabs.tabText(0) == "10.9.9.9"
+    empty.set_state(S.CONNECTED)
+    assert empty.status == "0 dosya · 1 oturum bağlı"
+    empty.set_state(S.CLOSED)
+    assert empty.status == "Başlamak için yeni bir dosya oluşturun veya bir dosya açın"
+
+
+@pytest.mark.parametrize("protocol", ["Telnet", "Seri"])
+def test_other_protocols_ask_nothing(empty: Bench, protocol: str) -> None:
+    session = empty.quick("10.9.9.9", protocol)
+    assert session.secrets is None
+    assert session.connection.login == MANUAL
+    assert empty.tabs.tabText(0) == ("COM3" if protocol == "Seri" else "10.9.9.9")
+
+
+def test_quick_connect_leaves_no_trace(started: Bench) -> None:
+    file = started.disk[started.work]
+    before = (file.library, dict(file.data))
+    started.script(CredentialsDialog, ROOT)
+    session = started.quick("10.9.9.9")
+    session.host_keys.remember("10.9.9.9", 22, HostKey("ssh-ed25519", "AAAA"))
+    started.set_state(S.CONNECTED)
+    assert (file.library, file.data) == before
+    assert file.lookup("10.9.9.9", 22) is None
+    started.window.close()
+    assert (file.library, file.data) == before
+    for path in started.folder.iterdir():
+        assert b"10.9.9.9" not in path.read_bytes(), path
+
+
+def test_locked_files_do_not_matter(started: Bench) -> None:
+    started.action("lock").trigger()
+    session = started.quick("10.9.9.9", "Telnet")  # asks for no file password
+    started.set_state(S.CONNECTED)
+    assert started.status == "1 dosya (1 kilitli) · 1 oturum bağlı"
+    started.workspace.close(started.file(started.work))
+    assert session.closed == 0
+    assert started.tab.is_connected()
+    started.set_state(S.CLOSED)
+    started.reconnect()
+    assert started.sessions[-1].connection == session.connection
+
+
+def test_quick_connections_share_their_host_keys(empty: Bench) -> None:
+    empty.open(empty.work)
+    first = empty.quick("10.9.9.9", "Telnet")
+    second = empty.quick("10.9.9.8", "Telnet")
+    assert first.host_keys is second.host_keys
+    assert empty.connect("ssh", None).host_keys is empty.file(empty.work).host_keys
+
+
+def test_changed_host_key_of_a_quick_connection(started: Bench) -> None:
+    key = HostKey("ssh-ed25519", "AAAA")
+    started.disk[started.work].remember("10.0.0.1", 22, key)
+    started.script(CredentialsDialog, ROOT)
+    session = started.quick("10.0.0.1")
+    session.host_keys.remember("10.0.0.1", 22, key)
+    session.last_error = HostKeyChanged("10.0.0.1", 22, "old", "new")
+    started.monkeypatch.setattr(
+        "hosttabs.ui.session_tab.show_host_key_changed", lambda parent, error: True
+    )
+    started.set_state(S.FAILED)
+    assert session.host_keys.lookup("10.0.0.1", 22) is None
+    assert started.disk[started.work].lookup("10.0.0.1", 22) == key
+
+
+def test_quick_login_is_asked_again(empty: Bench) -> None:
+    fields: list[list[str]] = []
+
+    def step(dialog: QDialog) -> None:
+        names = ("username", "password")
+        fields.append([f.text() for n in names if (f := dialog.findChild(QLineEdit, n))])
+        ROOT(dialog)
+
+    empty.script(CredentialsDialog, step, step, step, cancel)
+    empty.quick("10.9.9.9")
+    refuse(empty)
+    empty.set_state(S.CONNECTED)
+    empty.set_state(S.CLOSED)
+    empty.reconnect()
+    assert fields == [["", ""], ["root", ""], ["root", ""]]
+    empty.set_state(S.CLOSED)
+    empty.reconnect()
+    assert empty.info() == "Bağlantıdan vazgeçildi"
+    assert len(empty.sessions) == 3
+    assert empty.tabs.count() == 1
+
+
+def test_quick_connect_button(empty: Bench) -> None:
+    empty.tree.setFocus()
+    empty.action("quick_connect").trigger()
+    assert empty.window.focusWidget() is empty.form.findChild(QLineEdit, "quick_host")
+    empty.quick("10.9.9.9", "Telnet")
+    empty.quick("10.9.9.9", "Telnet")  # now through the window
+    assert [empty.tabs.tabText(i) for i in range(2)] == ["10.9.9.9", "10.9.9.9 (2)"]
+    empty.script(QuickConnectDialog, cancel)
+    empty.action("quick_connect").trigger()
+    assert empty.tabs.count() == 2
+
+
+def test_close_asks_for_quick_connections(empty: Bench) -> None:
+    session = empty.quick("10.9.9.9", "Telnet")
+    empty.set_state(S.CONNECTED)
+    empty.answers = [Button.No]
+    assert not empty.window.close()
+    assert empty.questions == ["1 oturum bağlı. Program kapatılsın mı?"]
+    assert session.closed == 0
 
 
 # --- add and edit connections ---

@@ -35,7 +35,7 @@ class SerialFieldsWidget(QWidget):
         self._device = editable_combo("device")
         refresh = QPushButton("Yenile")
         refresh.setObjectName("refresh")
-        refresh.clicked.connect(self._refresh)
+        refresh.clicked.connect(self.refresh)
         row = QHBoxLayout()
         row.addWidget(self._device, 1)
         row.addWidget(refresh)
@@ -55,10 +55,10 @@ class SerialFieldsWidget(QWidget):
         form.addRow("Eşlik", self._parity)
         form.addRow("Dur biti", self._stop)
         form.addRow("Akış denetimi", self._flow)
-        self._refresh()
+        self.refresh()
         self.set_value(SerialSettings(self._device.currentText()))
 
-    def _refresh(self) -> None:
+    def refresh(self) -> None:
         device = self._device.currentText()
         self._device.clear()
         self._device.addItems(self._ports())

@@ -27,7 +27,7 @@ class SessionTabs(QTabWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._files: dict[SessionTab, str] = {}
+        self._files: dict[SessionTab, str | None] = {}
         self.setTabsClosable(True)
         self.setMovable(True)
         self.setUsesScrollButtons(True)
@@ -47,7 +47,7 @@ class SessionTabs(QTabWidget):
         if tab is not None:
             tab.setFocus()
 
-    def open_tab(self, connection: Connection, tab: SessionTab, file: str) -> None:
+    def open_tab(self, connection: Connection, tab: SessionTab, file: str | None) -> None:
         self._files[tab] = file
         titles = {self.tabText(i) for i in range(self.count())}
         base = connection.name.replace("&", "&&")
@@ -77,7 +77,11 @@ class SessionTabs(QTabWidget):
         return sum(tab.is_connected() for tab in self._tabs())
 
     def connected_ids(self) -> set[tuple[str, str]]:
-        return {(self._files[tab], tab.connection.id) for tab in self._tabs() if tab.is_connected()}
+        return {
+            (file, tab.connection.id)
+            for tab in self._tabs()
+            if tab.is_connected() and (file := self._files[tab]) is not None
+        }
 
     def apply_settings(self, settings: Settings) -> None:
         for tab in self._tabs():

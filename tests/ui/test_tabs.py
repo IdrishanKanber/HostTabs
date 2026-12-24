@@ -50,7 +50,10 @@ class Bench:
         self.changes += 1
 
     def open(
-        self, connection: Connection, state: SessionState | None = None
+        self,
+        connection: Connection,
+        state: SessionState | None = None,
+        file: str | None = "a.hosttabs",
     ) -> tuple[SessionTab, FakeSession]:
         session = FakeSession()
 
@@ -67,7 +70,7 @@ class Bench:
             Settings(),
             lambda host, port: None,
         )
-        self.tabs.open_tab(connection, tab, "a.hosttabs")
+        self.tabs.open_tab(connection, tab, file)
         tab.start()
         if state is not None:
             session.on_state(state, None)
@@ -166,6 +169,16 @@ def test_counts(bench: Bench) -> None:
     assert bench.tabs.connected_ids() == {("a.hosttabs", "1"), ("a.hosttabs", "2")}
     session.on_state(S.CLOSED, None)
     bench.qtbot.waitUntil(lambda: bench.tabs.connected_count() == 2)
+
+
+def test_tab_without_a_file(bench: Bench) -> None:
+    tab, _ = bench.open(SW1, S.CONNECTED, None)
+    bench.open(SW2, S.CONNECTED)
+    assert bench.tabs.connected_count() == 2
+    assert bench.tabs.connected_ids() == {("a.hosttabs", "2")}  # nothing to mark in the list
+    tab.close_session()
+    bench.tabs.close_all()
+    assert bench.tabs.connected_ids() == set()
 
 
 def test_close_connected_tab_asks(bench: Bench, ask: Question) -> None:
