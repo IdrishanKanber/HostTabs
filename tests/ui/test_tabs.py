@@ -3,8 +3,9 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QMessageBox, QTabBar
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QContextMenuEvent
+from PySide6.QtWidgets import QApplication, QMessageBox, QTabBar
 from pytestqt.qtbot import QtBot
 
 from hosttabs.domain.models import Connection, Protocol, SessionState, Settings
@@ -80,6 +81,9 @@ class Bench:
     @property
     def titles(self) -> list[str]:
         return [self.tabs.tabText(i) for i in range(self.tabs.count())]
+
+    def point(self, tab: SessionTab) -> QPoint:
+        return self.tabs.tabBar().tabRect(self.tabs.indexOf(tab)).center()
 
     def icon(self, tab: SessionTab) -> object:
         icon = self.tabs.tabIcon(self.tabs.indexOf(tab))
@@ -179,6 +183,59 @@ def test_tab_without_a_file(bench: Bench) -> None:
     tab.close_session()
     bench.tabs.close_all()
     assert bench.tabs.connected_ids() == set()
+
+
+# --- menu ---
+
+
+def test_menu_of_a_tab_without_a_file(bench: Bench) -> None:
+    requested: list[object] = []
+    bench.tabs.save_requested.connect(requested.append)
+    tab, _ = bench.open(SW1, None, None)
+    bench.open(SW2)  # the current tab, but not the one under the mouse
+    menu = bench.tabs.menu_at(bench.point(tab))
+    assert menu is not None
+    [action] = menu.actions()
+    assert action.text() == "Dosyaya kaydet…"
+    bench.tabs.tabBar().moveTab(0, 1)  # the menu belongs to the tab, not to its place
+    action.trigger()
+    assert requested == [tab]
+
+
+def test_no_menu_for_other_places(bench: Bench) -> None:
+    bench.open(SW1, None, None)
+    tab, _ = bench.open(SW2)
+    assert bench.tabs.menu_at(bench.point(tab)) is None  # already in a file
+    assert bench.tabs.menu_at(QPoint(-5, -5)) is None
+
+
+def test_right_click_opens_the_menu(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+    positions: list[QPoint] = []
+    shown: list[object] = []
+
+    class Menu:
+        def exec(self, *args: object) -> None:
+            shown.append(args)
+
+        popup = exec
+
+        def setAttribute(self, *args: object) -> None: ...  # noqa: N802
+        def deleteLater(self) -> None: ...  # noqa: N802
+
+    def menu_at(position: QPoint) -> Menu | None:
+        positions.append(position)
+        return Menu() if len(positions) == 1 else None
+
+    tab, _ = bench.open(SW1, None, None)
+    monkeypatch.setattr(bench.tabs, "menu_at", menu_at)
+    bar, position = bench.tabs.tabBar(), bench.point(tab)
+    for _ in range(2):  # the second time there is no menu
+        event = QContextMenuEvent(
+            QContextMenuEvent.Reason.Mouse, position, bar.mapToGlobal(position)
+        )
+        QApplication.sendEvent(bar, event)
+    assert positions == [position, position]
+    assert len(shown) == 1
 
 
 def test_close_connected_tab_asks(bench: Bench, ask: Question) -> None:

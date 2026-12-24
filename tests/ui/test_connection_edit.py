@@ -49,6 +49,7 @@ def open_dialog(
     existing: Connection | None = None,
     secrets: Secrets = Secrets(),  # noqa: B008
     group: str = "",
+    draft: Connection | None = None,
 ) -> ConnectionEditDialog:
     dialog = ConnectionEditDialog(
         ["Müşteri A", "Müşteri A/İstanbul"],
@@ -56,6 +57,7 @@ def open_dialog(
         secrets,
         existing=existing,
         group=group,
+        draft=draft,
     )
     qtbot.addWidget(dialog)
     with qtbot.waitExposed(dialog):
@@ -155,6 +157,23 @@ def test_new_serial(qtbot: QtBot) -> None:
     assert connection == Connection(
         connection.id, "Konsol", Protocol.SERIAL, serial=SerialSettings("COM3")
     )
+
+
+@pytest.mark.parametrize("draft", [SSH, TELNET, SERIAL], ids=["ssh", "telnet", "serial"])
+def test_new_connection_from_a_draft(qtbot: QtBot, draft: Connection) -> None:
+    dialog = open_dialog(qtbot, draft=draft)
+    assert dialog.windowTitle() == "Yeni bağlantı"
+    assert edit(dialog, "name").text() == draft.name
+    assert [edit(dialog, name).text() for name in SECRET_FIELDS] == ["", "", ""]
+    assert save(qtbot, dialog) == draft
+    assert dialog.result_secrets() is None
+
+
+def test_password_of_a_draft(qtbot: QtBot) -> None:
+    dialog = open_dialog(qtbot, draft=TELNET)
+    edit(dialog, "password").setText("typed")
+    save(qtbot, dialog)
+    assert dialog.result_secrets() == Secrets(password="typed")
 
 
 def test_new_connection_in_a_group(qtbot: QtBot) -> None:

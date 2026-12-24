@@ -3,9 +3,9 @@ from __future__ import annotations
 from collections.abc import Iterator
 from functools import partial
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QMessageBox, QTabWidget, QWidget
+from PySide6.QtWidgets import QMenu, QMessageBox, QTabWidget, QWidget
 
 from hosttabs.domain.models import Connection, SessionState, Settings
 from hosttabs.ui.session_tab import SessionTab
@@ -24,6 +24,7 @@ def _dot(color: str) -> QIcon:
 
 class SessionTabs(QTabWidget):
     counts_changed = Signal()
+    save_requested = Signal(object)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -41,6 +42,27 @@ class SessionTabs(QTabWidget):
         }
         self.tabCloseRequested.connect(self.close_tab)
         self.currentChanged.connect(self._focus)
+
+        bar = self.tabBar()
+        bar.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        bar.customContextMenuRequested.connect(self._show_menu)
+
+    def menu_at(self, position: QPoint) -> QMenu | None:
+        tab = self.widget(self.tabBar().tabAt(position))
+        if not isinstance(tab, SessionTab) or self._files[tab] is not None:
+            return None
+        menu = QMenu(self)
+        action = menu.addAction("Dosyaya kaydet…")
+        action.triggered.connect(lambda: self.save_requested.emit(tab))
+        return menu
+
+    def _show_menu(self, position: QPoint) -> None:
+        menu = self.menu_at(position)
+        if menu is not None:
+            try:
+                menu.exec(self.tabBar().mapToGlobal(position))
+            finally:
+                menu.deleteLater()
 
     def _focus(self, index: int) -> None:
         tab = self.widget(index)

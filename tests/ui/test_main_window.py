@@ -963,6 +963,163 @@ def test_quick_connect_button(empty: Bench) -> None:
     assert empty.tabs.count() == 2
 
 
+# --- save a quick connection ---
+
+
+def values(*names: str, then: Callable[[QDialog], None]) -> tuple[list[str], Callable[..., None]]:
+    seen: list[str] = []
+
+    def step(dialog: QDialog) -> None:
+        for name in names:
+            field = dialog.findChild(QLineEdit, name)
+            assert field is not None, name
+            seen.append(field.text())
+        then(dialog)
+
+    return seen, step
+
+
+def choose_file(bench: Bench, path: Path | None) -> list[tuple[str, str, list[str], str]]:
+    """Answers the question for the file. Returns title, label, files and the first choice."""
+    calls: list[tuple[str, str, list[str], str]] = []
+
+    def run(dialog: QInputDialog) -> int:
+        dialog.show()
+        assert dialog.width() >= 420
+        assert dialog.parent() is bench.window
+        assert not dialog.isComboBoxEditable()
+        calls.append(
+            (dialog.windowTitle(), dialog.labelText(), dialog.comboBoxItems(), dialog.textValue())
+        )
+        if path is not None:
+            dialog.setTextValue(str(path))
+        dialog.done(QDialog.DialogCode.Rejected if path is None else Accepted)
+        return dialog.result()
+
+    def get_item(*args: object, **kwargs: object) -> tuple[str, bool]:
+        raise AssertionError("getItem cannot be made wider, use a QInputDialog object")
+
+    bench.monkeypatch.setattr(QInputDialog, "getItem", get_item)
+    bench.monkeypatch.setattr(QInputDialog, "exec", run)
+    return calls
+
+
+def test_save_quick_connection(started: Bench) -> None:
+    file = started.disk[started.work]
+    before = dict(file.data)
+    started.script(CredentialsDialog, ROOT)
+    session = started.quick("10.9.9.9", port="2222")
+    session.host_keys.remember("10.9.9.9", 2222, HostKey("ssh-ed25519", "AAAA"))
+    started.set_state(S.CONNECTED)
+    seen, step = values(
+        "name", "host", "port", "username", "password", then=save(name="SW9", password="")
+    )
+    started.script(ConnectionEditDialog, step)
+    started.tabs.save_requested.emit(started.tab)
+    assert seen == ["10.9.9.9", "10.9.9.9", "2222", "root", ""]
+    saved = started.library.connections[-1]
+    assert saved == Connection(
+        saved.id, "SW9", Protocol.SSH, host="10.9.9.9", port=2222, username="root"
+    )
+    assert saved.id != session.connection.id
+    assert file.data == before  # the typed password was never kept
+    assert file.lookup("10.9.9.9", 2222) is None
+    assert started.tree.selected_connection() == (str(started.work), saved.id)
+    # The session goes on and stays a quick connection.
+    assert started.tab.is_connected()
+    assert session.closed == 0
+    assert started.tabs.tabText(0) == "10.9.9.9"
+    assert started.tabs.connected_ids() == set()
+
+
+def test_saved_password_only_if_typed(started: Bench) -> None:
+    started.quick("10.9.9.9", "Telnet")
+    started.script(ConnectionEditDialog, save(username="ops", password="new"))
+    started.tabs.save_requested.emit(started.tab)
+    saved = started.library.connections[-1]
+    assert saved.login == LoginProfile()  # logs in by itself from now on
+    assert (saved.username, saved.protocol) == ("ops", Protocol.TELNET)
+    assert started.disk[started.work].data[saved.id] == Secrets(password="new")
+
+
+def test_save_quick_serial_connection(started: Bench) -> None:
+    session = started.quick("", "Seri")
+    started.script(ConnectionEditDialog, save(name="Konsol"))
+    started.tabs.save_requested.emit(started.tab)
+    saved = started.library.connections[-1]
+    assert (saved.name, saved.serial) == ("Konsol", session.connection.serial)
+
+
+def test_last_user_name_is_offered(started: Bench) -> None:
+    started.script(CredentialsDialog, cancel, ROOT, save(username="ops", password="x"))
+    started.tree.setFocus()
+    enter(started.form, "10.9.9.9")
+    seen, step = values("username", then=cancel)
+    started.script(ConnectionEditDialog, step, step, step)
+    started.tabs.save_requested.emit(started.tab)  # nothing was typed yet
+    started.reconnect()
+    started.tabs.save_requested.emit(started.tab)
+    refuse(started)
+    started.tabs.save_requested.emit(started.tab)
+    assert seen == ["", "root", "ops"]
+
+
+def test_old_algorithms_are_saved(started: Bench) -> None:
+    box = started.form.findChild(QCheckBox, "quick_legacy")
+    assert box is not None
+    box.setChecked(True)
+    started.script(CredentialsDialog, ROOT)
+    started.quick("10.9.9.9")
+    started.script(ConnectionEditDialog, save())
+    started.tabs.save_requested.emit(started.tab)
+    assert started.library.connections[-1].legacy_ssh
+
+
+def test_cancelled_save_changes_nothing(started: Bench) -> None:
+    file = started.disk[started.work]
+    before = (file.library, dict(file.data))
+    started.quick("10.9.9.9", "Telnet")
+    started.script(ConnectionEditDialog, cancel)
+    started.tabs.save_requested.emit(started.tab)
+    assert (file.library, file.data) == before
+
+
+def test_save_needs_a_file(empty: Bench) -> None:
+    empty.quick("10.9.9.9", "Telnet")
+    empty.tabs.save_requested.emit(empty.tab)
+    assert empty.warnings == ["Önce bir dosya oluşturun veya açın"]
+
+
+@pytest.mark.parametrize("answer", ["home", "cancel"])
+def test_save_asks_for_the_file(started: Bench, answer: str) -> None:
+    started.open(started.home)
+    started.tree.select_connection(str(started.home), "ssh")
+    before = started.library
+    calls = choose_file(started, started.home if answer == "home" else None)
+    started.quick("10.9.9.9", "Telnet")
+    if answer == "home":
+        started.script(ConnectionEditDialog, save(name="Yeni"))
+    started.tabs.save_requested.emit(started.tab)
+    files = [str(started.work), str(started.home)]
+    # The file that is selected in the list is offered first.
+    assert calls == [("Dosyaya kaydet", "Dosya:", files, str(started.home))]
+    assert started.library is before
+    names = [c.name for c in started.disk[started.home].library.connections]
+    assert names == (["Modem", "Yeni"] if answer == "home" else ["Modem"])
+
+
+@pytest.mark.parametrize("answer", ["unlock", "cancel"])
+def test_save_in_a_locked_file(started: Bench, answer: str) -> None:
+    started.quick("10.9.9.9", "Telnet")
+    started.workspace.lock_all()
+    started.script(UnlockDialog, unlock if answer == "unlock" else cancel)
+    if answer == "unlock":
+        started.script(ConnectionEditDialog, save(name="Yeni"))
+    started.tabs.save_requested.emit(started.tab)
+    assert ("Yeni" in started.names()) == (answer == "unlock")
+    assert started.warnings == []
+
+
 def test_close_asks_for_quick_connections(empty: Bench) -> None:
     session = empty.quick("10.9.9.9", "Telnet")
     empty.set_state(S.CONNECTED)

@@ -47,12 +47,15 @@ class ConnectionEditDialog(QDialog):
         existing: Connection | None = None,
         group: str = "",
         parent: QWidget | None = None,
+        draft: Connection | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Bağlantıyı düzenle" if existing else "Yeni bağlantı")
         self.resize(540, 630)
         self._changes: Secrets | None = None
-        self._connection = existing or Connection(Connection.new_id(), "", Protocol.SSH, group)
+        self._connection = (
+            existing or draft or Connection(Connection.new_id(), "", Protocol.SSH, group)
+        )
         c = self._connection
         layout = QVBoxLayout(self)
         self._scroll = QScrollArea()

@@ -29,7 +29,7 @@ from hosttabs.application.session import Session
 from hosttabs.application.workspace import OpenFile, Workspace
 from hosttabs.domain.errors import HostTabsError, StorageError, VaultLocked
 from hosttabs.domain.groups import GroupNode, normalize_group
-from hosttabs.domain.models import Connection, Secrets, SessionState, Settings
+from hosttabs.domain.models import Connection, LoginProfile, Secrets, SessionState, Settings
 from hosttabs.ui.connection_tree import ConnectionTree, FileNode
 from hosttabs.ui.dialogs.change_password import ChangePasswordDialog
 from hosttabs.ui.dialogs.connection_edit import ConnectionEditDialog
@@ -151,6 +151,7 @@ class MainWindow(QMainWindow):
             lambda file, path: self._change(file, lambda f: f.groups.delete(path))
         )
         self._tabs.counts_changed.connect(self._refresh)
+        self._tabs.save_requested.connect(self._save_quick)
         workspace.add_listener(self._rebuild)
         self._refresh()
         self._timer = QTimer(self)
@@ -376,6 +377,30 @@ class MainWindow(QMainWindow):
             None,
         )
 
+    def _save_quick(self, tab: SessionTab) -> None:
+        files = self._workspace.files
+        if not files:
+            self._warn("Önce bir dosya oluşturun veya açın")
+            return
+        path = str(files[0].path)
+        if len(files) > 1:
+            dialog = QInputDialog(self)
+            dialog.setWindowTitle("Dosyaya kaydet")
+            dialog.setLabelText("Dosya:")
+            dialog.setComboBoxItems([str(file.path) for file in files])
+            dialog.setComboBoxEditable(False)
+            dialog.setTextValue(self._tree.selected_file() or path)
+            dialog.resize(420, dialog.sizeHint().height())
+            if not _accepted(dialog):
+                return
+            path = dialog.textValue()
+
+        with self._errors():
+            if not self._unlock(self._file(path)):
+                return
+            draft = replace(tab.connection, id=Connection.new_id(), login=LoginProfile())
+            self._edit(path, "", draft=draft)
+
     def _open_session(
         self,
         original: Connection,
@@ -389,6 +414,7 @@ class MainWindow(QMainWindow):
         def session(data: _Data, state: _State) -> Session:
             keys, current, stored = resolve()
             current, credentials = prompt.complete(current, stored)
+            tab.connection = current
             return self._make_session(keys, current, credentials, data, state)
 
         tab = SessionTab(
@@ -427,7 +453,9 @@ class MainWindow(QMainWindow):
         if select is not None:
             self._tree.select_connection(file, select)
 
-    def _edit(self, file: str, group: str, key: str | None = None) -> None:
+    def _edit(
+        self, file: str, group: str, key: str | None = None, draft: Connection | None = None
+    ) -> None:
         with self._errors():
             source = self._file(file)
             existing = source.connections.get(key) if key else None
@@ -439,6 +467,7 @@ class MainWindow(QMainWindow):
                 existing,
                 group,
                 self,
+                draft=draft,
             )
             if not _accepted(dialog):
                 return

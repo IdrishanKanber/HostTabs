@@ -307,6 +307,45 @@ def test_quick_connect_writes_nothing(
     assert_hidden(caplog.text.encode(), "log")
 
 
+def test_quick_connection_is_saved_in_the_encrypted_file(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    home, path = tmp_path / "home", tmp_path / "a.hosttabs"
+    monkeypatch.setattr(app, "ask_unknown_host_key", lambda *args: True)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(path), ""))
+    monkeypatch.setattr(UnlockDialog, "exec", fill(password=MASTER, repeat=MASTER))
+    monkeypatch.setattr(CredentialsDialog, "exec", fill(username=USER, password=PASSWORD))
+    monkeypatch.setattr(ConnectionEditDialog, "exec", fill(name=NAME))
+    program = Program(qtbot, home)
+    program.click("new_file")
+    with SshTestServer([load_ed25519(ed25519_pem())]) as server:
+        form = program.window.findChild(QuickConnectForm)
+        assert form is not None
+        for name, text in (("quick_host", HOST), ("quick_port", str(server.port))):
+            field = form.findChild(QLineEdit, name)
+            assert field is not None
+            field.setText(text)
+        ok = form.findChild(QPushButton, "quick_ok")
+        assert ok is not None
+        ok.click()
+        qtbot.waitUntil(lambda: program.tabs.connected_count() == 1, timeout=10000)
+        program.tabs.save_requested.emit(program.tabs.currentWidget())
+        assert program.tabs.connected_count() == 1
+        port = server.port
+        program.tabs.close_all()
+    program.window.close()
+
+    for name, data in {**plain_files(home), path.name: path.read_bytes()}.items():
+        assert_hidden(data, name)
+    assert_hidden(caplog.text.encode(), "log")
+    store = EncryptedFile(path)
+    store.unlock(MASTER)
+    [saved] = store.load().connections
+    assert (saved.name, saved.host, saved.port, saved.username) == (NAME, HOST, port, USER)
+    assert store.get(saved.id) is None  # the password was not typed again
+    assert store.lookup(HOST, port) is None
+
+
 @pytest.mark.parametrize(
     "name",
     [
