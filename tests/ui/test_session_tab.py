@@ -12,7 +12,13 @@ from pytestqt.qtbot import QtBot
 
 import hosttabs.ui.session_tab as module
 from hosttabs.application.session import Session
-from hosttabs.domain.errors import HostKeyChanged, TransportError, VaultLocked
+from hosttabs.domain.errors import (
+    AuthenticationFailed,
+    ConnectCancelled,
+    HostKeyChanged,
+    TransportError,
+    VaultLocked,
+)
 from hosttabs.domain.models import Connection, LoginProfile, Protocol, SessionState, Settings
 from hosttabs.ui.session_tab import SessionTab
 from hosttabs.ui.terminal_widget import TerminalWidget
@@ -273,6 +279,38 @@ def test_error_while_creating_the_session(bench: Bench) -> None:
     bench.qtbot.mouseClick(bench.reconnect, Qt.MouseButton.LeftButton)
     assert len(bench.sessions) == 1
     assert bench.info == "Bağlanıyor…"
+
+
+def test_cancelled_by_the_user(bench: Bench) -> None:
+    bench.error = ConnectCancelled("Bağlantıdan vazgeçildi")
+    bench.start()
+    assert bench.tab.state is S.CLOSED  # not an error
+    assert bench.info == "Bağlantıdan vazgeçildi"
+    assert not bench.reconnect.isHidden()
+
+
+# --- refused login ---
+
+
+def test_refused_login(started: Bench) -> None:
+    refused: list[object] = []
+    started.tab.login_refused.connect(lambda: refused.append(started.tab.state))
+    started.session.last_error = AuthenticationFailed("Kimlik doğrulama başarısız")
+    started.state(S.FAILED, "Kimlik doğrulama başarısız")
+    started.wait(lambda: bool(refused))
+    assert refused == [S.FAILED]
+    assert started.info == "Hata: Kimlik doğrulama başarısız"
+    assert len(started.sessions) == 1  # never reconnects by itself
+
+
+@pytest.mark.parametrize("error", [None, TransportError("Bağlantı reddedildi")])
+def test_other_errors_are_not_a_refused_login(started: Bench, error: TransportError | None) -> None:
+    refused: list[object] = []
+    started.tab.login_refused.connect(lambda: refused.append(1))
+    started.session.last_error = error
+    started.state(S.FAILED, "x")
+    started.wait(lambda: started.tab.state is S.FAILED)
+    assert refused == []
 
 
 # --- data ---

@@ -6,6 +6,7 @@ import importlib
 import importlib.util
 import logging
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -17,14 +18,15 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 import paramiko
 import pytest
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QLineEdit, QPushButton
+from PySide6.QtWidgets import QCheckBox, QDialog, QFileDialog, QLabel, QLineEdit, QPushButton
 from pytestqt.qtbot import QtBot
 
 import hosttabs.app as app
-from hosttabs.domain.models import HostKey
+from hosttabs.domain.models import HostKey, Secrets
 from hosttabs.infrastructure.encrypted_file import EncryptedFile
 from hosttabs.ui.connection_tree import ConnectionTree
 from hosttabs.ui.dialogs.connection_edit import ConnectionEditDialog
+from hosttabs.ui.dialogs.credentials import CredentialsDialog
 from hosttabs.ui.dialogs.unlock import UnlockDialog
 from hosttabs.ui.tabs import SessionTabs
 from hosttabs.ui.terminal_widget import TerminalWidget
@@ -194,6 +196,55 @@ def test_host_key_is_kept_in_the_file(
     assert key is not None
     assert key.key_type == "ssh-ed25519"
     assert asked == [port]
+
+
+def test_login_window(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The first password is wrong, the second one works and is stored in the encrypted file."""
+    home, path = tmp_path / "home", tmp_path / "a.hosttabs"
+    passwords = ["Yanlis-Parola-9x", PASSWORD]
+    servers: list[SshTestServer] = []
+
+    def answer(dialog: QDialog) -> int:
+        box = dialog.findChild(QCheckBox, "save")
+        assert box is not None
+        box.setChecked(True)
+        if servers:  # the test server accepts one client only
+            servers[0].__exit__(None, None, None)
+        servers.insert(0, SshTestServer([key]).__enter__())
+        monkeypatch.setattr(
+            "hosttabs.infrastructure.transports.ssh.socket.create_connection",
+            lambda address, timeout: connect((HOST, servers[0].port), timeout),
+        )
+        return fill(username=USER, password=passwords.pop(0))(dialog)
+
+    key = load_ed25519(ed25519_pem())
+    connect = socket.create_connection
+    monkeypatch.setattr(app, "ask_unknown_host_key", lambda *args: True)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(path), ""))
+    monkeypatch.setattr(UnlockDialog, "exec", fill(password=MASTER, repeat=MASTER))
+    monkeypatch.setattr(ConnectionEditDialog, "exec", fill(name=NAME, host=HOST))
+    monkeypatch.setattr(CredentialsDialog, "exec", answer)
+    program = Program(qtbot, home)
+    program.click("new_file")
+    program.tree.new_connection_requested.emit(str(path), GROUP)
+    program.click("connect")
+    qtbot.waitUntil(lambda: program.tabs.connected_count() == 1, timeout=15000)
+    assert passwords == []
+    program.tabs.close_all()
+    program.window.close()
+    servers[0].__exit__(None, None, None)
+
+    for name, data in {**plain_files(home), path.name: path.read_bytes()}.items():
+        assert_hidden(data, name)
+        assert b"Yanlis-Parola-9x" not in data
+    assert_hidden(caplog.text.encode(), "log")
+    store = EncryptedFile(path)
+    store.unlock(MASTER)
+    [saved] = store.load().connections
+    assert saved.username == USER
+    assert store.get(saved.id) == Secrets(password=PASSWORD)
 
 
 @pytest.mark.parametrize(

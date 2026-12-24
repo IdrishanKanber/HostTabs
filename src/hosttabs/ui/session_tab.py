@@ -10,7 +10,12 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWi
 from hosttabs.application.ports import EmulatorFactory, TerminalEmulator
 from hosttabs.application.session import Session
 from hosttabs.application.session_sender import SessionSender
-from hosttabs.domain.errors import HostKeyChanged, HostTabsError
+from hosttabs.domain.errors import (
+    AuthenticationFailed,
+    ConnectCancelled,
+    HostKeyChanged,
+    HostTabsError,
+)
 from hosttabs.domain.models import Connection, SessionState, Settings
 from hosttabs.ui.dialogs.host_key import show_host_key_changed
 from hosttabs.ui.terminal_widget import TerminalWidget
@@ -76,6 +81,7 @@ class _Link:
 
 class SessionTab(QWidget):
     state_changed = Signal(object)
+    login_refused = Signal()
     _data = Signal(object)
     _state = Signal(object, object, object)
     _error = Signal(object, str)
@@ -149,7 +155,10 @@ class SessionTab(QWidget):
         except HostTabsError as error:
             link.close()
             self._link = None
-            self._show_state(SessionState.FAILED, str(error))
+            state = (
+                SessionState.CLOSED if isinstance(error, ConnectCancelled) else SessionState.FAILED
+            )
+            self._show_state(state, str(error))
             return
         self._session = session
         self._sender = SessionSender(session, link.error)
@@ -179,7 +188,7 @@ class SessionTab(QWidget):
             SessionState.CONNECTING: "Bağlanıyor…",
             SessionState.AUTHENTICATING: "Kimlik doğrulanıyor…",
             SessionState.CONNECTED: f"Bağlı · {message}" if message else "Bağlı",
-            SessionState.CLOSED: "Bağlantı kapandı",
+            SessionState.CLOSED: message or "Bağlantı kapandı",
             SessionState.FAILED: f"Hata: {message or 'Bağlantı hatası'}",
         }
         self._info.setText(texts[state])
@@ -198,6 +207,9 @@ class SessionTab(QWidget):
             self._send_size()
         if state is SessionState.FAILED and self._session:
             error = self._session.last_error
+            if isinstance(error, AuthenticationFailed):
+                self.login_refused.emit()
+                return
             if (
                 isinstance(error, HostKeyChanged)
                 and show_host_key_changed(self, error)

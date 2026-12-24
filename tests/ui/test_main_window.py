@@ -9,6 +9,7 @@ from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDialog,
     QFileDialog,
     QInputDialog,
@@ -23,7 +24,12 @@ from pytestqt.qtbot import QtBot
 import hosttabs.ui.main_window as module
 from hosttabs.application.ports import HostKeyStore
 from hosttabs.application.workspace import OpenFile, Workspace
-from hosttabs.domain.errors import HostKeyChanged, StorageError, TransportError
+from hosttabs.domain.errors import (
+    AuthenticationFailed,
+    HostKeyChanged,
+    StorageError,
+    TransportError,
+)
 from hosttabs.domain.models import (
     Connection,
     HostKey,
@@ -37,6 +43,7 @@ from hosttabs.domain.models import (
 from hosttabs.ui.connection_tree import ConnectionTree
 from hosttabs.ui.dialogs.change_password import ChangePasswordDialog
 from hosttabs.ui.dialogs.connection_edit import ConnectionEditDialog
+from hosttabs.ui.dialogs.credentials import CredentialsDialog
 from hosttabs.ui.dialogs.settings import SettingsDialog
 from hosttabs.ui.dialogs.unlock import UnlockDialog
 from hosttabs.ui.main_window import MainWindow
@@ -118,7 +125,13 @@ class Bench:
 
         monkeypatch.setattr(QMessageBox, "warning", warning)
         monkeypatch.setattr(QMessageBox, "question", question)
-        for dialog in (UnlockDialog, ChangePasswordDialog, ConnectionEditDialog, SettingsDialog):
+        for dialog in (
+            UnlockDialog,
+            ChangePasswordDialog,
+            ConnectionEditDialog,
+            CredentialsDialog,
+            SettingsDialog,
+        ):
             self.script(dialog)
         self.choose("")
 
@@ -608,9 +621,10 @@ def test_reconnect_uses_the_changed_connection(started: Bench) -> None:
     assert started.sessions[-1].secrets == Secrets(password="pw-2")
     connections.delete("ssh")
     started.set_state(S.CLOSED)
+    started.script(CredentialsDialog, save(password="typed"))
     started.reconnect()  # the tab still works
     assert started.sessions[-1].connection.id == "ssh"
-    assert started.sessions[-1].secrets is None
+    assert started.sessions[-1].secrets == Secrets(password="typed")
 
 
 @pytest.mark.parametrize("closed", [False, True])
@@ -644,6 +658,135 @@ def test_changed_host_key_is_forgotten_in_its_file(started: Bench) -> None:
     started.set_state(S.FAILED)
     assert started.disk[started.work].lookup("10.0.0.1", 22) is None
     assert started.disk[started.home].lookup("10.0.0.1", 22) == key
+
+
+# --- missing or refused login ---
+
+
+def login(password: str, username: str = "admin", store: bool = True) -> Callable[[QDialog], None]:
+    def step(dialog: QDialog) -> None:
+        box = dialog.findChild(QCheckBox, "save")
+        assert box is not None
+        box.setChecked(store)
+        save(username=username, password=password)(dialog)
+
+    return step
+
+
+def refuse(bench: Bench) -> None:
+    """The device does not accept the password. Returns after the next session has started."""
+    count = len(bench.sessions)
+    bench.sessions[-1].last_error = AuthenticationFailed("Kimlik doğrulama başarısız")
+    bench.sessions[-1].on_state(S.FAILED, "Kimlik doğrulama başarısız")
+    bench.qtbot.waitUntil(lambda: len(bench.sessions) > count)
+
+
+def test_missing_password_is_asked(started: Bench) -> None:
+    started.disk[started.work].data = {}
+    parents: list[object] = []
+
+    def step(dialog: QDialog) -> None:
+        parents.append(dialog.parent())
+        login("typed", store=False)(dialog)
+
+    started.script(CredentialsDialog, step)
+    session = started.connect("ssh")
+    assert session.connection == SSH
+    assert session.secrets == Secrets(password="typed")
+    assert started.disk[started.work].data == {}
+    assert parents == [started.window]
+
+
+def test_cancelled_login(started: Bench) -> None:
+    started.disk[started.work].data = {}
+    started.script(CredentialsDialog, cancel)
+    started.tree.connect_requested.emit(str(started.work), "ssh")
+    assert started.sessions == []
+    assert started.tab.state is S.CLOSED
+    assert started.info() == "Bağlantıdan vazgeçildi"
+
+
+def test_refused_login_is_corrected_and_saved(started: Bench) -> None:
+    file = started.disk[started.work]
+    file.data["ssh"] = Secrets("old", "enable", "key")
+    started.connect("ssh", None)
+    started.script(CredentialsDialog, login("wrong", "root"), login("right", "root"))
+    refuse(started)
+    refuse(started)
+    assert started.sessions[-1].secrets == Secrets("right", "enable", "key")
+    assert file.data["ssh"] == Secrets("old", "enable", "key")  # not yet
+    started.set_state(S.AUTHENTICATING)
+    started.set_state(S.CONNECTED)
+    assert file.data["ssh"] == Secrets("right", "enable", "key")
+    assert started.library.connections[0] == replace(SSH, username="root")
+    assert started.tabs.count() == 1
+    started.set_state(S.CLOSED)
+    started.reconnect()  # asks nothing
+    assert started.sessions[-1].secrets == Secrets("right", "enable", "key")
+
+
+def test_empty_password_is_not_stored(started: Bench) -> None:
+    started.connect("ssh", None)
+    started.script(CredentialsDialog, login(""))
+    refuse(started)
+    started.set_state(S.CONNECTED)
+    assert started.sessions[-1].secrets == Secrets(password="")
+    # The old password is wrong, so it goes, too.
+    assert started.disk[started.work].data == {"tel": PW}
+
+
+def test_other_errors_do_not_ask_again(started: Bench) -> None:
+    session = started.connect("ssh", None)
+    session.last_error = TransportError("Sunucu anahtarı reddedildi")
+    started.set_state(S.FAILED)
+    assert len(started.sessions) == 1
+
+
+@pytest.mark.parametrize("answer", ["unlock", "cancel"])
+def test_save_while_the_file_is_locked(started: Bench, answer: str) -> None:
+    started.connect("ssh", None)
+    started.script(CredentialsDialog, login("new"))
+    refuse(started)
+    started.workspace.lock_all()
+    started.script(UnlockDialog, unlock if answer == "unlock" else cancel)
+    started.set_state(S.CONNECTED)
+    expected = Secrets(password="new") if answer == "unlock" else PW
+    assert started.disk[started.work].data["ssh"] == expected
+    assert started.tab.is_connected()
+    assert started.warnings == []
+
+
+def test_save_after_the_connection_was_deleted(started: Bench) -> None:
+    started.connect("ssh", None)
+    started.script(CredentialsDialog, login("new"))
+    refuse(started)
+    started.file(started.work).connections.delete("ssh")
+    started.set_state(S.CONNECTED)
+    assert "SW1" not in started.names()
+    assert "ssh" not in started.disk[started.work].data
+    assert started.tab.is_connected()
+    assert started.warnings == []
+
+
+def test_save_error_is_shown(started: Bench) -> None:
+    started.connect("ssh", None)
+    started.script(CredentialsDialog, login("new"))
+    refuse(started)
+    started.monkeypatch.setattr(started.disk[started.work], "save", fail)
+    started.set_state(S.CONNECTED)
+    assert started.warnings == ["Dosya yazılamadı"]
+    assert started.tab.is_connected()
+
+
+def test_closed_tab_saves_nothing(started: Bench) -> None:
+    started.connect("ssh", None)
+    started.script(CredentialsDialog, login("new"))
+    refuse(started)
+    session = started.sessions[-1]
+    started.tabs.close_all()
+    session.on_state(S.CONNECTED, None)
+    started.qtbot.wait(50)
+    assert started.disk[started.work].data["ssh"] == PW
 
 
 # --- add and edit connections ---

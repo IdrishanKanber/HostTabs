@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -32,6 +33,7 @@ from hosttabs.ui.dialogs.change_password import ChangePasswordDialog
 from hosttabs.ui.dialogs.connection_edit import ConnectionEditDialog
 from hosttabs.ui.dialogs.settings import SettingsDialog
 from hosttabs.ui.dialogs.unlock import UnlockDialog
+from hosttabs.ui.login_prompt import LoginPrompt
 from hosttabs.ui.session_tab import SessionTab
 from hosttabs.ui.tabs import SessionTabs
 
@@ -304,6 +306,25 @@ class MainWindow(QMainWindow):
             source = self._file(file)
             original = source.connections.get(key)
 
+            def save(username: str, password: str) -> bool:
+                with self._errors():
+                    if source not in self._workspace.files or not self._unlock(source):
+                        return False
+                    service = source.connections
+                    try:
+                        current = service.get(key)
+                    except KeyError:
+                        return False
+                    stored = service.secrets_for(key) or Secrets()
+                    service.update(
+                        replace(current, username=username),
+                        replace(stored, password=password or None),
+                    )
+                    return True
+                return False
+
+            prompt = LoginPrompt(self, save)
+
             def session(data: _Data, state: _State) -> Session:
                 nonlocal source
                 source = self._workspace.open(Path(file))
@@ -313,9 +334,8 @@ class MainWindow(QMainWindow):
                     current = source.connections.get(key)
                 except KeyError:
                     current = original
-                return self._make_session(
-                    source.host_keys, current, source.connections.secrets_for(key), data, state
-                )
+                current, credentials = prompt.complete(current, source.connections.secrets_for(key))
+                return self._make_session(source.host_keys, current, credentials, data, state)
 
             tab = SessionTab(
                 original,
@@ -324,6 +344,17 @@ class MainWindow(QMainWindow):
                 self._settings,
                 lambda host, port: source.host_keys.forget(host, port),
             )
+
+            def retry() -> None:
+                prompt.refused()
+                tab.start()
+
+            def state_changed(state: SessionState) -> None:
+                if tab.is_connected():
+                    prompt.connected()
+
+            tab.login_refused.connect(retry)
+            tab.state_changed.connect(state_changed)
             self._tabs.open_tab(original, tab, file)
             tab.start()
 

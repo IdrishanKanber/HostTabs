@@ -9,7 +9,12 @@ import paramiko
 from paramiko.ssh_exception import IncompatiblePeer
 
 from hosttabs.application.ports import HostKeyCallback, HostKeyStore
-from hosttabs.domain.errors import StorageError, TransportClosed, TransportError
+from hosttabs.domain.errors import (
+    AuthenticationFailed,
+    StorageError,
+    TransportClosed,
+    TransportError,
+)
 from hosttabs.domain.models import Connection, Secrets
 from hosttabs.domain.validation import effective_port
 from hosttabs.infrastructure.transports.ssh_hostkey import to_host_key, verify_host_key
@@ -41,9 +46,9 @@ def _authenticate(
         try:
             transport.auth_publickey(username, key)
         except paramiko.AuthenticationException:
-            if not password:
+            if password is None:
                 raise
-    if password and not transport.is_authenticated():
+    if password is not None and not transport.is_authenticated():
         try:
             transport.auth_password(username, password, fallback=False)
         except paramiko.BadAuthenticationType as error:
@@ -53,7 +58,7 @@ def _authenticate(
                 username, lambda title, instructions, prompts: [password] * len(prompts)
             )
     if not transport.is_authenticated():
-        raise TransportError(_AUTH_FAILED)
+        raise AuthenticationFailed(_AUTH_FAILED)
 
 
 class SshTransport:
@@ -110,7 +115,7 @@ class SshTransport:
         key = None
         if conn.ssh_key_path:
             key = _load_key(conn.ssh_key_path, self._secrets.key_passphrase)
-        if key is None and not self._secrets.password:
+        if key is None and self._secrets.password is None:
             raise TransportError("Şifre tanımlı değil")
         host, port = conn.host or "", effective_port(conn)
         if not host or port is None:
@@ -132,7 +137,7 @@ class SshTransport:
         except IncompatiblePeer:
             raise TransportError("Cihazla ortak SSH algoritması bulunamadı") from None
         except paramiko.AuthenticationException:
-            raise TransportError(_AUTH_FAILED) from None
+            raise AuthenticationFailed(_AUTH_FAILED) from None
         except (paramiko.SSHException, OSError, EOFError):
             raise TransportError("SSH oturumu kurulamadı") from None
         finally:

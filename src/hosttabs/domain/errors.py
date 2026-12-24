@@ -32,6 +32,14 @@ class TransportError(HostTabsError):
     pass
 
 
+class AuthenticationFailed(TransportError):
+    pass
+
+
+class ConnectCancelled(HostTabsError):
+    pass
+
+
 class TransportClosed(TransportError):
     pass
 

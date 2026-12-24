@@ -14,6 +14,7 @@ import pytest
 
 from hosttabs.application.ports import Transport
 from hosttabs.domain.errors import (
+    AuthenticationFailed,
     HostKeyChanged,
     HostKeyRejected,
     StorageError,
@@ -185,6 +186,35 @@ def test_wrong_password_is_sent_only_once() -> None:
         assert str(error) == AUTH_FAILED
         assert server.attempts == ["password"]
         assert server.client_disconnected
+
+
+@pytest.mark.parametrize("method", ["password", "keyboard-interactive"])
+def test_empty_password(monkeypatch: pytest.MonkeyPatch, method: str) -> None:
+    # The factory setting of some devices.
+    monkeypatch.setattr("tests.ssh_server.PASSWORD", "")
+    with SshTestServer([SERVER_KEY], (method,)) as server:
+        transport = connect(server.port, Secrets(password=""))
+        transport.open(80, 24)
+        assert server.attempts == [method]
+        transport.close()
+
+
+@pytest.mark.parametrize("method", ["password", "keyboard-interactive", "publickey"])
+def test_refused_login_has_its_own_error(tmp_path: Path, method: str) -> None:
+    path = tmp_path / "id"
+    path.write_text(ed25519_pem(), encoding="ascii")
+    changes = {"ssh_key_path": str(path)} if method == "publickey" else {}
+    secrets = None if method == "publickey" else Secrets(password="wrong-pw")
+    with SshTestServer([SERVER_KEY], (method,), ECDSA_KEY) as server:
+        error = open_error(connect(server.port, secrets, **changes))
+    assert type(error) is AuthenticationFailed
+    assert str(error) == AUTH_FAILED
+
+
+def test_other_errors_are_not_a_refused_login() -> None:
+    with SshTestServer([SERVER_KEY]) as server:
+        assert not isinstance(open_error(connect(server.port, ask=refuse)), AuthenticationFailed)
+    assert not isinstance(open_error(connect(server.port)), AuthenticationFailed)
 
 
 def test_keyboard_interactive() -> None:

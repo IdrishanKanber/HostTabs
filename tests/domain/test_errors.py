@@ -17,6 +17,8 @@ from hosttabs.domain import errors as e
         e.TransportClosed,
         e.HostKeyRejected,
         e.HostKeyChanged,
+        e.AuthenticationFailed,
+        e.ConnectCancelled,
     ],
 )
 def test_all_errors_are_hosttabs_errors(cls: type) -> None:
@@ -24,7 +26,9 @@ def test_all_errors_are_hosttabs_errors(cls: type) -> None:
     assert issubclass(e.HostTabsError, Exception)
 
 
-@pytest.mark.parametrize("cls", [e.TransportClosed, e.HostKeyRejected, e.HostKeyChanged])
+@pytest.mark.parametrize(
+    "cls", [e.TransportClosed, e.HostKeyRejected, e.HostKeyChanged, e.AuthenticationFailed]
+)
 def test_transport_subclasses(cls: type) -> None:
     assert issubclass(cls, e.TransportError)
 
