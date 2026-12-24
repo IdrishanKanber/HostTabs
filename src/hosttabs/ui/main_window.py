@@ -385,10 +385,14 @@ class MainWindow(QMainWindow):
     def _prompt_group(self, file: str, path: str, rename: bool) -> None:
         parent, _, name = path.rpartition("/") if rename else (path, "", "")
         title = "Grubu yeniden adlandır" if rename else "Yeni grup"
-        text, ok = QInputDialog.getText(self, title, "Grup adı:", text=name)
-        if not ok:
+        dialog = QInputDialog(self)
+        dialog.setWindowTitle(title)
+        dialog.setLabelText("Grup adı:")
+        dialog.setTextValue(name)
+        dialog.resize(420, dialog.sizeHint().height())
+        if not _accepted(dialog):
             return
-        part = normalize_group(text)
+        part = normalize_group(dialog.textValue())
         if not part:
             self._warn("Grup adı boş olamaz")
             return

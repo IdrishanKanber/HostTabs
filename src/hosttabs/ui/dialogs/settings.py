@@ -31,6 +31,7 @@ class SettingsDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        self.setMinimumWidth(420)
         self._settings = settings
         self.setWindowTitle("Ayarlar")
         form = QFormLayout(self)

@@ -20,6 +20,7 @@ class ChangePasswordDialog(QDialog):
         self, file: str, change: Callable[[str, str], None], parent: QWidget | None = None
     ) -> None:
         super().__init__(parent)
+        self.setMinimumWidth(420)
         self._change = change
         self.setWindowTitle("Parolayı değiştir")
         form = QFormLayout(self)
@@ -56,15 +57,19 @@ class ChangePasswordDialog(QDialog):
         ok.setDefault(True)
         self._old.setFocus()
 
+    def _show_error(self, text: str) -> None:
+        self._error.setText(text)
+        self.adjustSize()
+
     def accept(self) -> None:
         password = self._new.text()
         try:
             if password != self._repeat.text():
-                self._error.setText("Parolalar eşleşmiyor")
+                self._show_error("Parolalar eşleşmiyor")
                 return
             self._change(self._old.text(), password)
         except HostTabsError as error:
-            self._error.setText(str(error))
+            self._show_error(str(error))
             if isinstance(error, WrongMasterPassword):
                 self._old.clear()
             self._old.setFocus()

@@ -123,3 +123,28 @@ def test_cancel(qtbot: QtBot, dialog: ChangePasswordDialog, change: Change) -> N
     assert dialog.result() == QDialog.DialogCode.Rejected
     assert change.calls == []
     assert texts(dialog) == ["", "", ""]
+
+
+LONG = "Dosya başka bir program tarafından değiştirilmiş. Kilitleyip yeniden açın. " * 2
+
+
+def assert_nothing_is_cut(dialog: QDialog) -> None:
+    for text in dialog.findChildren(QLabel):
+        if text.wordWrap():
+            assert text.height() >= text.heightForWidth(text.width()), text.text()
+
+
+def test_width(dialog: ChangePasswordDialog) -> None:
+    # Narrower windows cut their own title.
+    assert dialog.width() >= 420
+    assert_nothing_is_cut(dialog)
+
+
+def test_long_error_is_not_cut(dialog: ChangePasswordDialog, change: Change) -> None:
+    fill(dialog, OLD, NEW, NEW)
+    change.error = StorageError(LONG)
+    dialog.accept()
+    error = dialog.findChild(QLabel, "error")
+    assert error is not None
+    assert error.text() == LONG
+    assert_nothing_is_cut(dialog)

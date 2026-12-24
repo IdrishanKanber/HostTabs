@@ -24,6 +24,7 @@ class UnlockDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        self.setMinimumWidth(420)
         self._submit = submit
         self.setWindowTitle("Yeni dosya" if create else "Dosyayı aç")
         form = QFormLayout(self)
@@ -64,15 +65,19 @@ class UnlockDialog(QDialog):
         ok.setDefault(True)
         self._password.setFocus()
 
+    def _show_error(self, text: str) -> None:
+        self._error.setText(text)
+        self.adjustSize()
+
     def accept(self) -> None:
         password = self._password.text()
         try:
             if self._repeat is not None and password != self._repeat.text():
-                self._error.setText("Parolalar eşleşmiyor")
+                self._show_error("Parolalar eşleşmiyor")
                 return
             self._submit(password)
         except HostTabsError as error:
-            self._error.setText(str(error))
+            self._show_error(str(error))
             if isinstance(error, WrongMasterPassword):
                 self._password.clear()
             self._password.setFocus()

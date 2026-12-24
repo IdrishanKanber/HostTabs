@@ -129,3 +129,7 @@ def test_cancel(qtbot: QtBot) -> None:
     click(qtbot, dialog, "cancel")
     assert not dialog.isVisible()
     assert dialog.result() == QDialog.DialogCode.Rejected
+
+
+def test_width(qtbot: QtBot) -> None:
+    assert open_dialog(qtbot).width() >= 420

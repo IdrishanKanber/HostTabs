@@ -780,22 +780,33 @@ def test_move(started: Bench) -> None:
 # --- groups ---
 
 
-def answer_text(bench: Bench, text: str, ok: bool = True) -> list[tuple[object, ...]]:
-    calls: list[tuple[object, ...]] = []
+def answer_text(bench: Bench, text: str, ok: bool = True) -> list[tuple[str, str, str]]:
+    """Answers every group name window. Returns title, label and first text of each."""
+    calls: list[tuple[str, str, str]] = []
+
+    def run(dialog: QInputDialog) -> int:
+        dialog.show()
+        assert dialog.width() >= 420  # narrower windows cut their own title
+        assert dialog.parent() is bench.window
+        calls.append((dialog.windowTitle(), dialog.labelText(), dialog.textValue()))
+        dialog.setTextValue(text)
+        dialog.done(QDialog.DialogCode.Accepted if ok else QDialog.DialogCode.Rejected)
+        return dialog.result()
 
     def get_text(*args: object, **kwargs: object) -> tuple[str, bool]:
-        calls.append((*args, *kwargs.values()))
-        return text, ok
+        raise AssertionError("getText cannot be made wider, use a QInputDialog object")
 
     bench.monkeypatch.setattr(QInputDialog, "getText", get_text)
+    bench.monkeypatch.setattr(QInputDialog, "exec", run)
     return calls
 
 
 def test_new_group(started: Bench) -> None:
-    answer_text(started, " İzmir ")
+    calls = answer_text(started, " İzmir ")
     started.tree.new_group_requested.emit(str(started.work), "A")
     started.tree.new_group_requested.emit(str(started.work), "")
     assert {"A/İzmir", "İzmir"} <= set(started.library.empty_groups)
+    assert calls == [("Yeni grup", "Grup adı:", "")] * 2
     started.tree.select_connection(str(started.work), "tel")
     answer_text(started, "Depo")
     started.action("new_group").trigger()
@@ -805,7 +816,8 @@ def test_new_group(started: Bench) -> None:
 def test_rename_group(started: Bench) -> None:
     calls = answer_text(started, "C")
     started.tree.rename_group_requested.emit(str(started.work), "A/B")
-    assert "B" in calls[0]  # only the last part can be edited
+    # Only the last part can be edited.
+    assert calls == [("Grubu yeniden adlandır", "Grup adı:", "B")]
     assert started.group_of("ssh") == "A/C"
     started.tree.rename_group_requested.emit(str(started.work), "A")
     assert started.group_of("ssh") == "C/C"

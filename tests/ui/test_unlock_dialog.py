@@ -148,3 +148,29 @@ def test_password_is_not_kept_after_closing(
     assert (dialog.result() == ACCEPTED) is (name == "ok")
     assert submit.calls == ([PASSWORD] if name == "ok" else [])
     assert [edit.text() for edit in edits] == [""] * len(edits)
+
+
+LONG = "Dosya başka bir program tarafından değiştirilmiş. Kilitleyip yeniden açın. " * 2
+
+
+def assert_nothing_is_cut(dialog: QDialog) -> None:
+    for text in dialog.findChildren(QLabel):
+        if text.wordWrap():
+            assert text.height() >= text.heightForWidth(text.width()), text.text()
+
+
+@both
+def test_width(qtbot: QtBot, submit: Submit, create: bool) -> None:
+    # Narrower windows cut their own title.
+    dialog = open_dialog(qtbot, submit, create)
+    assert dialog.width() >= 420
+    assert_nothing_is_cut(dialog)
+
+
+@both
+def test_long_error_is_not_cut(qtbot: QtBot, submit: Submit, create: bool) -> None:
+    dialog = open_dialog(qtbot, submit, create)
+    submit.error = StorageError(LONG)
+    dialog.accept()
+    assert label(dialog, "error") == LONG
+    assert_nothing_is_cut(dialog)
